@@ -1,0 +1,88 @@
+# APE-3@1.0.0 — generated from REN-3 assignment-library 1.0.0. Frozen once published.
+code: APE-3
+version: 1.0.0
+framework_version: 1.0.0
+rubric_version: 1.0.0
+source: REN-3#document-assignment-library@1.0.0
+role_key: ai_product_engineer
+title: Receipt and expense capture with human review
+time_box_minutes: 210
+primary_signals:
+- product_intelligence
+- ai_leverage
+- technical_judgment
+brief_md: |
+  # Receipt and expense capture with human review
+
+  *Ramesh & Co.* is a small Chennai chartered-accountancy firm. Clients send photos and PDFs of receipts each month. Juniors type them into spreadsheets: vendor, date, amount, GST number, GST amount, and category. It is slow and error-prone.
+
+  Build a tool that extracts receipt fields with AI and lets a junior review and correct them quickly.
+
+  **Must**
+  1. Upload receipts (images or PDF). Provided: 20 sample receipts plus their extracted OCR text, so you may work from text only.
+  2. Extract the fields into a structured record with a per-field confidence or a "needs review" flag.
+  3. A review screen where a junior can confirm or correct fields quickly (keyboard-friendly).
+  4. Basic validation: GSTIN format, date sanity, amount totals.
+  5. Export confirmed records as CSV for the firm's accounting software.
+
+  **Should**
+  - Track which fields juniors corrected, to measure extraction quality over time.
+  - Detect likely duplicate receipts.
+
+  **Stretch**
+  - Use the correction data to report which fields or vendors are most error-prone.
+
+  **Provided:** OCR text for 20 receipts (some blurry, some handwritten totals, one duplicate, one with an invalid GSTIN), a mock extraction LLM, and the CSV column spec.
+
+  ### Candidate rules
+  - **Time box:** stated per assignment (3–4 hours). Stop when time is up and list what you would do next. Work beyond the time box does not earn extra credit.
+  - **Window:** you have 7 days to choose when to do it. Extensions and accessibility accommodations are available on request, with no reason needed beyond "I need it".
+  - **AI tools are allowed.** Use any AI tool you like. You must disclose how you used it in `AI_USAGE.md`. Honest disclosure is never penalised. Hidden use that we discover in live verification is noted.
+  - **No paid services needed.** Where an LLM is part of the product, you may call a real provider (your choice) or use the provided mock provider. A clean interface around a mock scores the same as a live API call.
+  - **The scenarios are fictional.** We do not use your work commercially, and employers do not get rights to your code. You keep ownership of your code.
+  - **Stack:** your choice unless the brief says otherwise. Pick what makes you productive.
+
+  ### 0.2 Required submission package
+  | File | Contents |
+  |---|---|
+  | Git repository (public link or zip with `.git`) | Your code with commit history. Please commit as you go. |
+  | `README.md` | What it does, how to run it (including seed data), what is done and not done. |
+  | `DECISIONS.md` | Assumptions, key decisions and the alternatives you rejected, plus what you would do with another day. Bullet points are fine. |
+  | `AI_USAGE.md` | Tools used; what you used them for; what you checked, changed or rejected. |
+  | Time log | A short section in the README, e.g., "planning 20m, backend 90m, UI 60m, tests 30m, docs 20m". |
+rubric:
+  problem_solving:
+    L2: Extraction works on clean receipts only.
+    L3: Handles missing or low-quality fields with review flags; catches the invalid GSTIN and duplicate.
+    L5: Identifies the real bottleneck (review time) and designs the whole flow around minimising it, with clear reasoning.
+  product_intelligence:
+    L2: Review UI is slow or mouse-heavy; no thought for juniors' volume.
+    L3: Review flow is quick; flags direct attention to the uncertain fields.
+    L5: Measures review time or corrections per receipt; proposes how the firm proves ROI to clients.
+  ai_leverage:
+    L2: Trusts AI output without validation; no confidence handling.
+    L3: Schema-validated output, deterministic checks (GSTIN, totals) layered on AI, honest disclosure.
+    L5: Uses corrections as an evaluation signal; clear policy for what AI may auto-confirm (if anything) and why.
+  technical_judgment:
+    L2: Amounts stored as floats; no validation tests.
+    L3: Money stored safely (integer paise/decimal), validation tests, sensible schema with correction history.
+    L5: Considers financial data privacy and retention, idempotent export, and a clear audit trail.
+  execution:
+    L2: CSV export or review flow missing.
+    L3: All must items work from the README.
+    L5: Must + should + stretch with clean history, within time.
+  communication:
+    L2: No explanation of limits.
+    L3: Clear README and decisions, including known extraction limits.
+    L5: Guidance a CA firm partner could read plus precise technical notes.
+followups:
+- Should the tool ever auto-confirm a receipt without review? Under what conditions?
+- How do you prevent a wrong amount from silently reaching the client's books?
+- Receipt data includes client financial details. What would you change before real client data is used?
+- How would you tell whether a new model version is better than the current one for this firm?
+followups_to_ask: 4
+verification:
+  explain: '"Show me what happens to a receipt whose total does not match the line items." Then explain the validation code.'
+  change: '"The firm now serves 40 clients and needs each client''s receipts kept separate, with a client-specific category list." Look for: tenancy in the data model, per-client config, export per client.'
+  debug: '"A junior says exported CSV totals are off by a few paise compared to the screen." Look for: float rounding, formatting vs stored values, a test to reproduce.'
+  defend: 'Challenge 2 decisions. Defaults: (a) "Why ask for human review on every receipt — isn''t that slow?" (b) "Why this confidence threshold?"'

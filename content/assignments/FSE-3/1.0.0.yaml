@@ -1,0 +1,84 @@
+# FSE-3@1.0.0 — generated from REN-3 assignment-library 1.0.0. Frozen once published.
+code: FSE-3
+version: 1.0.0
+framework_version: 1.0.0
+rubric_version: 1.0.0
+source: REN-3#document-assignment-library@1.0.0
+role_key: full_stack_engineer
+title: Extend and fix an existing codebase (brownfield)
+time_box_minutes: 210
+primary_signals:
+- problem_solving
+- technical_judgment
+- execution
+brief_md: |
+  # Extend and fix an existing codebase (brownfield)
+
+  You join *SplitSmart*, a small team building an expense-splitting app for flatmates. You receive the existing repository (a small TypeScript or Python full-stack app; candidate chooses either variant). It has users, groups, expenses and a balances page. It has known issues.
+
+  **Must**
+  1. Fix the 3 bugs listed in `ISSUES.md` (e.g., balances wrong when an expense is split unequally; deleting a member corrupts balances; a rounding error on 3-way splits of ₹100).
+  2. Add the feature: **"Settle up"** — suggest the minimum set of payments to clear all balances in a group and let users record a settlement.
+  3. Add tests that would have caught each bug.
+  4. Do not rewrite the app. Make focused changes that fit the existing style.
+
+  **Should**
+  - A short note on 2–3 other problems you noticed but did not fix, with priority.
+
+  **Stretch**
+  - Add a small refactor that makes the balance logic easier to test, and explain why it is safe.
+
+  **Provided (to be built by Renewz before pilots):** the starter repo in two language variants with seeded bugs, `ISSUES.md`, and a hidden list of 4 further unlisted issues used only to check the "problems noticed" note.
+
+  ### Candidate rules
+  - **Time box:** stated per assignment (3–4 hours). Stop when time is up and list what you would do next. Work beyond the time box does not earn extra credit.
+  - **Window:** you have 7 days to choose when to do it. Extensions and accessibility accommodations are available on request, with no reason needed beyond "I need it".
+  - **AI tools are allowed.** Use any AI tool you like. You must disclose how you used it in `AI_USAGE.md`. Honest disclosure is never penalised. Hidden use that we discover in live verification is noted.
+  - **No paid services needed.** Where an LLM is part of the product, you may call a real provider (your choice) or use the provided mock provider. A clean interface around a mock scores the same as a live API call.
+  - **The scenarios are fictional.** We do not use your work commercially, and employers do not get rights to your code. You keep ownership of your code.
+  - **Stack:** your choice unless the brief says otherwise. Pick what makes you productive.
+
+  ### 0.2 Required submission package
+  | File | Contents |
+  |---|---|
+  | Git repository (public link or zip with `.git`) | Your code with commit history. Please commit as you go. |
+  | `README.md` | What it does, how to run it (including seed data), what is done and not done. |
+  | `DECISIONS.md` | Assumptions, key decisions and the alternatives you rejected, plus what you would do with another day. Bullet points are fine. |
+  | `AI_USAGE.md` | Tools used; what you used them for; what you checked, changed or rejected. |
+  | Time log | A short section in the README, e.g., "planning 20m, backend 90m, UI 60m, tests 30m, docs 20m". |
+rubric:
+  problem_solving:
+    L2: Fixes symptoms (e.g., rounding display only); some bugs remain.
+    L3: Finds root causes for all 3 bugs; settle-up correct for normal groups.
+    L5: Root causes explained with reproduction tests first; settle-up handles edge cases (zero balances, rounding remainder) with reasoning.
+  product_intelligence:
+    L2: Settle-up correct but confusing for users.
+    L3: Settle-up suggestions are understandable and easy to record.
+    L5: Thinks about flatmate reality (partial settlements, UPI handoff) and explains choices.
+  ai_leverage:
+    L2: Disclosure missing; AI-generated changes ignore codebase conventions.
+    L3: Honest disclosure; AI used to understand the codebase and verified by tests.
+    L5: Shows effective use of AI for code comprehension with checks against wrong suggestions; documented.
+  technical_judgment:
+    L2: Large rewrites or changes that break existing behaviour.
+    L3: Focused, consistent changes; money handled safely; tests added.
+    L5: Safe refactor with tests protecting behaviour; prioritised list of further issues that matches the hidden list closely.
+  execution:
+    L2: Bugs or feature incomplete.
+    L3: All must items done with tests passing.
+    L5: Must + should + stretch with small, well-described commits.
+  communication:
+    L2: No explanation of fixes.
+    L3: Commit messages and notes explain each fix's root cause.
+    L5: 'Notes a reviewer could approve quickly: cause, fix, test, risk for each change.'
+followups:
+- For the deleted-member bug, what was the root cause and how does your test prove it is fixed?
+- Is your settle-up algorithm optimal? When might "fewest payments" not be what users want?
+- Which of the extra issues you found would you fix first, and why?
+- How did you get familiar with the codebase quickly?
+followups_to_ask: 4
+verification:
+  explain: '"Show me the balance calculation before and after your change."'
+  change: '"Groups can now have expenses in two currencies (INR and USD) for a trip." Look for: where currency lives, conversion timing, effect on settle-up.'
+  debug: '"A user reports that after settling up, the group shows ₹0.01 owed by one person." Look for: remainder distribution, rounding policy, test reproduction.'
+  defend: 'Challenge 2 decisions. Defaults: (a) "Why not rewrite the balance module properly?" (b) "Why this settle-up algorithm over a simpler one?"'

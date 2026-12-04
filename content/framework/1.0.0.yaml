@@ -1,0 +1,163 @@
+# Renewz Capability Framework — transcribed from REN-3 `framework-v1` 1.0.0.
+# Published versions are frozen. Any change gets a new file and a new version.
+id: renewz-capability-framework
+version: 1.0.0
+date: 2026-12-03
+source: REN-3#document-framework-v1
+
+scale:
+  1: {label: Not yet demonstrated, meaning: The evidence shows the behaviour is missing or works against the goal.}
+  2: {label: Emerging, meaning: "The behaviour appears, but it is partial, inconsistent, or needed heavy scaffolding."}
+  3: {label: Competent, meaning: The behaviour is reliable for a typical scoped task. This is the level a solid hire shows.}
+  4: {label: Strong, meaning: "The behaviour is reliable, deliberate, and adapts to trade-offs without prompting."}
+  5: {label: Exceptional, meaning: The behaviour goes beyond the brief in ways that matter. The candidate anticipates second-order effects and makes others more effective.}
+
+evidence_sources:
+  commit_history: Commit sequence, sizes, messages, timing
+  code: Source files, structure, naming, error handling (read only; never executed)
+  tests: Test files, what they cover, whether they are meaningful
+  readme: Setup, usage, scope and known limitations
+  decision_notes: Trade-offs, assumptions, rejected alternatives (DECISIONS.md)
+  ai_usage_log: AI tools used, for what, and what was checked or changed (AI_USAGE.md)
+  time_log: Rough split of time across phases
+  product_artifacts: Scope notes, user stories, screenshots, data model diagrams
+  live_verification: Interviewer notes from the structured live session
+  followup_answers: Written answers to async follow-up questions
+
+never_evidence:
+  - name
+  - photo
+  - gender
+  - age
+  - college or employer brand
+  - accent
+  - speaking speed
+  - camera presence
+  - facial expressions
+  - typing speed
+  - the specific AI tool chosen (as opposed to how it was used)
+
+dimensions:
+  - key: problem_solving
+    code: D1
+    name: Problem-solving
+    definition: Turning an unclear problem into a clear, solvable one, then solving it with sound reasoning.
+    behaviours:
+      - Restates the problem and lists assumptions before building.
+      - Breaks the problem into parts and solves them in a sensible order.
+      - Picks an approach for stated reasons and considers at least one alternative.
+      - Handles edge cases and failure modes that matter for this problem.
+      - "Debugs systematically: forms a hypothesis, tests it, narrows the cause."
+    anchors:
+      1: Starts building without framing the problem. Core cases fail or the solution addresses a different problem. Cannot explain how a bug was found.
+      2: Frames the problem partly. The happy path works, but obvious edge cases are missed. Debugging relies on guesswork.
+      3: States key assumptions. The decomposition is sensible. Handles the main edge cases. Debugs with a clear hypothesis.
+      4: Compares approaches and explains the choice. Edge cases are ranked by impact. When a requirement changes, adapts the design cleanly.
+      5: Reframes the problem to find a simpler or more valuable solution and justifies it. Anticipates failure modes before they happen. Debugging is fast and teaches others.
+  - key: product_intelligence
+    code: D2
+    name: Product intelligence
+    definition: Understanding who the user is and what outcome matters, then making scope and design choices that serve that outcome.
+    behaviours:
+      - Identifies the user, their job-to-be-done and the success measure.
+      - "Prioritises scope: what is in, what is out, and why."
+      - Makes UX choices that reduce user effort or error.
+      - Notices business constraints (cost, privacy, operations, the small-business context).
+      - Proposes what to measure or test next.
+    anchors:
+      1: Builds features with no link to a user need. Scope is random or the core user task is not possible.
+      2: Names the user but scope choices are not explained. Treats every requirement as equally important.
+      3: States the user and the main outcome. Cuts scope sensibly to fit the time box and says what was cut.
+      4: Ties choices to user outcomes and business constraints. Designs for real usage (empty states, errors, mobile, low-bandwidth where relevant).
+      5: Finds the highest-leverage version of the product, defends it with evidence or a clear argument, and proposes a way to validate it.
+  - key: ai_leverage
+    code: D3
+    name: AI leverage
+    definition: Using AI tools well, both as a development aid and as a product component, with verification, honest disclosure and good judgement about when not to use AI.
+    note: Rewards how AI is used. Does not reward or penalise using more or less AI. Using a mock/stub provider is never penalised.
+    behaviours:
+      - Discloses AI tool use clearly and honestly (AI_USAGE.md).
+      - "Verifies AI output: reads it, tests it, and fixes errors."
+      - Decomposes work so AI is used where it adds speed and the candidate keeps control of design.
+      - "When AI is a product feature: designs prompts or structured outputs, handles failure, and keeps a human in the loop where the stakes require it."
+      - Considers evaluation, cost, latency and data privacy for AI features.
+    anchors:
+      1: AI use is hidden, or generated code is accepted without understanding. AI features have no error handling.
+      2: Discloses use, but verification is thin. AI features work only on the happy path.
+      3: Discloses use with specifics. Verifies key generated code with tests or review. AI features validate output and fail gracefully.
+      4: Uses AI deliberately for the right sub-tasks and explains the choice. AI features include a small evaluation set or test cases, plus cost and latency awareness.
+      5: Shows a repeatable, verifiable AI workflow. AI features are designed for measurable quality, with clear limits stated. Knows when a non-AI solution is better and says so.
+  - key: technical_judgment
+    code: D4
+    name: Technical judgment
+    definition: Choosing architecture, data models, tools and quality practices that fit the problem's size, risks and likely evolution.
+    behaviours:
+      - Data model fits the domain and protects integrity (constraints, validation, transactions where needed).
+      - Architecture is as simple as the problem allows, with clear boundaries.
+      - "Security and privacy basics: input validation, authentication or authorisation where needed, no secrets in the repo."
+      - Tests cover the risky logic, not just the trivial paths.
+      - "Trade-offs are explicit: what would change at 10x scale or with more time."
+    anchors:
+      1: Structure makes the code hard to change, or there are serious integrity or security issues (e.g., secrets committed, SQL injection).
+      2: Works, but choices are arbitrary or over/under-engineered. Few or trivial tests.
+      3: Sensible stack and data model for the scope. Basic security hygiene. Tests cover core logic.
+      4: Explains trade-offs and designs for the likely next change. Tests target edge cases and concurrency or integrity risks.
+      5: "Judgement is clearly senior: the simplest robust design, risks named and mitigated, and a credible evolution path. Defends choices well under challenge."
+  - key: execution
+    code: D5
+    name: Execution
+    definition: Delivering working, usable software within the time box, with a clean and incremental workflow.
+    note: Time-box rule — work that clearly exceeds the time box is not rewarded; score what a time-boxed delivery would reasonably include.
+    behaviours:
+      - Core requirements work end to end.
+      - "Works incrementally: small commits with clear messages, and a working state at most points."
+      - "Manages time: ships the core first and documents what was not done."
+      - "Reproducible setup: a reviewer can run it from the README."
+      - Code is readable and consistent.
+    anchors:
+      1: Core flow does not work, or the project cannot be set up from the instructions.
+      2: Partly works. One large commit or a chaotic history. Setup needs guesswork.
+      3: All "must" requirements work. Incremental commits. Setup works as documented. Unfinished items are listed.
+      4: '"Must" items are solid and several "should" items are done. Clean history and code. Time was clearly planned.'
+      5: Delivers a polished, reliable result within the time box, plus a meaningful stretch item, without cutting quality corners.
+  - key: communication
+    code: D6
+    name: Communication
+    definition: Making one's work, reasoning and trade-offs clear to others in writing and in conversation.
+    note: Clarity and accuracy only — not confidence, charisma, speed, accent, English idiom fluency or talkativeness. Score content, not modality.
+    behaviours:
+      - The README lets a new reader understand, run and evaluate the work.
+      - Decision notes explain the reasoning, not just the outcome.
+      - Commit messages and code comments say why where it is not obvious.
+      - "In live verification: explains at the right level of detail and answers the question asked."
+      - States limitations and uncertainty honestly.
+    anchors:
+      1: Written material is missing or misleading. Explanations do not answer the question or contradict the code.
+      2: Material exists but is hard to follow or incomplete. Reasoning is mostly missing.
+      3: Clear README and decision notes. Explanations are accurate and answer the question. Limitations are stated.
+      4: Well structured and concise. Adjusts depth to the audience (e.g., a non-technical summary plus technical detail).
+      5: "Communication makes others more effective: crisp trade-off framing, honest uncertainty, and material a team could act on directly."
+
+roles:
+  ai_product_engineer:
+    name: AI-native Product Engineer
+    default_weights: {problem_solving: 15, product_intelligence: 20, ai_leverage: 15, technical_judgment: 20, execution: 20, communication: 10}
+  full_stack_engineer:
+    name: Full-Stack Engineer
+    default_weights: {problem_solving: 20, product_intelligence: 10, ai_leverage: 10, technical_judgment: 25, execution: 25, communication: 10}
+
+employer_controls:
+  weight_min: 5
+  weight_max: 35
+  weight_total: 100
+  max_subfocus_per_dimension: 3
+  max_time_box_minutes: 240
+
+confidence:
+  levels: [low, medium, high]
+  llm_max: medium
+  high_requires:
+    min_items: 3
+    min_source_types: 2
+    one_of_sources: [live_verification, tests]
+  incomplete_evidence_threshold: 2

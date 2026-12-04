@@ -1,0 +1,87 @@
+# FSE-2@1.0.0 — generated from REN-3 assignment-library 1.0.0. Frozen once published.
+code: FSE-2
+version: 1.0.0
+framework_version: 1.0.0
+rubric_version: 1.0.0
+source: REN-3#document-assignment-library@1.0.0
+role_key: full_stack_engineer
+title: Inventory and orders for a D2C seller
+time_box_minutes: 240
+primary_signals:
+- technical_judgment
+- problem_solving
+- execution
+brief_md: |
+  # Inventory and orders for a D2C seller
+
+  *Kaapi Kottai* is a Chennai D2C coffee brand selling on its own site and through two marketplaces. Stock is tracked in a spreadsheet; they oversell during sales.
+
+  Build an inventory and order service with a small admin UI.
+
+  **Must**
+  1. Products with variants (e.g., 250g/500g, grind type) and stock per warehouse (2 warehouses).
+  2. Create orders from any channel through an API. Stock is reserved on order creation and released on cancellation.
+  3. **Never oversell**, including under concurrent orders.
+  4. Import a daily marketplace CSV of orders (provided, with some bad rows and one duplicate order ID). Importing the same file twice must not create duplicates.
+  5. Admin UI: stock levels, low-stock alert, order list with status.
+  6. Tests for reservation, cancellation, oversell prevention and idempotent import.
+
+  **Should**
+  - A stock movement ledger (every change has a reason and a reference).
+  - Report bad CSV rows back clearly instead of failing the whole import.
+
+  **Stretch**
+  - Split an order across warehouses when one warehouse lacks stock.
+
+  ### Candidate rules
+  - **Time box:** stated per assignment (3–4 hours). Stop when time is up and list what you would do next. Work beyond the time box does not earn extra credit.
+  - **Window:** you have 7 days to choose when to do it. Extensions and accessibility accommodations are available on request, with no reason needed beyond "I need it".
+  - **AI tools are allowed.** Use any AI tool you like. You must disclose how you used it in `AI_USAGE.md`. Honest disclosure is never penalised. Hidden use that we discover in live verification is noted.
+  - **No paid services needed.** Where an LLM is part of the product, you may call a real provider (your choice) or use the provided mock provider. A clean interface around a mock scores the same as a live API call.
+  - **The scenarios are fictional.** We do not use your work commercially, and employers do not get rights to your code. You keep ownership of your code.
+  - **Stack:** your choice unless the brief says otherwise. Pick what makes you productive.
+
+  ### 0.2 Required submission package
+  | File | Contents |
+  |---|---|
+  | Git repository (public link or zip with `.git`) | Your code with commit history. Please commit as you go. |
+  | `README.md` | What it does, how to run it (including seed data), what is done and not done. |
+  | `DECISIONS.md` | Assumptions, key decisions and the alternatives you rejected, plus what you would do with another day. Bullet points are fine. |
+  | `AI_USAGE.md` | Tools used; what you used them for; what you checked, changed or rejected. |
+  | Time log | A short section in the README, e.g., "planning 20m, backend 90m, UI 60m, tests 30m, docs 20m". |
+rubric:
+  problem_solving:
+    L2: Happy-path orders only; bad CSV rows crash import.
+    L3: Handles bad rows, duplicates and cancellations correctly; assumptions stated.
+    L5: Explicit reasoning about partial failures, retries and reconciliation with the marketplaces.
+  product_intelligence:
+    L2: Admin UI hard to use for stock decisions.
+    L3: Admin sees what matters (low stock, recent orders) clearly.
+    L5: Designs for sale-day operations (alerts, reconciliation report) and explains the business impact of overselling.
+  ai_leverage:
+    L2: Disclosure missing or vague.
+    L3: Honest disclosure; generated code verified with tests.
+    L5: Deliberate and verified AI workflow; shows judgement about where generated code was not trusted (e.g., concurrency logic).
+  technical_judgment:
+    L2: Stock decremented with read-then-write in app code; no ledger.
+    L3: Atomic reservation (transaction/row lock or conditional update), idempotency key on import, tests.
+    L5: Ledger as source of truth with derived balances, clear consistency reasoning, and a credible approach to marketplace sync.
+  execution:
+    L2: Import or reservation not working.
+    L3: All must items work and tests pass.
+    L5: Must + should + stretch, clean history, within time.
+  communication:
+    L2: No explanation of consistency approach.
+    L3: Clear README and decisions, including consistency approach.
+    L5: A design note that a teammate could use for on-call, plus clear limitations.
+followups:
+- Show how two simultaneous orders for the last unit are handled.
+- A marketplace sends a cancellation for an order you never imported. What happens?
+- What changes if you add a third marketplace with a webhook instead of a CSV?
+- How would you find out, a month later, why stock for one SKU is wrong?
+followups_to_ask: 4
+verification:
+  explain: '"Trace an order from API call to stock reservation. Where is the oversell guarantee?"'
+  change: '"The business wants to allow pre-orders for a new blend: orders can exceed stock up to a limit of 200 units." Look for: modelling pre-order stock separately, keeping the guarantee elsewhere, admin visibility.'
+  debug: '"After importing yesterday''s CSV, stock for one SKU went negative." Look for: idempotency check, ordering of operations, missing transaction, reproducing with a test.'
+  defend: 'Challenge 2 decisions. Defaults: (a) "Why reserve on order creation instead of on payment?" (b) "Why a ledger — isn''t a single stock column simpler?"'

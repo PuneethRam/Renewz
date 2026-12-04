@@ -1,0 +1,89 @@
+# APE-1@1.0.0 — generated from REN-3 assignment-library 1.0.0. Frozen once published.
+code: APE-1
+version: 1.0.0
+framework_version: 1.0.0
+rubric_version: 1.0.0
+source: REN-3#document-assignment-library@1.0.0
+role_key: ai_product_engineer
+title: Customer enquiry management with AI triage
+time_box_minutes: 240
+primary_signals:
+- product_intelligence
+- ai_leverage
+- execution
+brief_md: |
+  # Customer enquiry management with AI triage
+
+  *Sri Lakshmi Interiors* is a 6-person home-interiors business in Hyderabad. Enquiries arrive by WhatsApp (forwarded by staff), a website form and phone calls (staff type a note). Today they live in a shared spreadsheet; leads get lost and nobody knows who is following up.
+
+  Build a small web app for the owner and two sales staff to manage enquiries.
+
+  **Must**
+  1. Capture an enquiry (name, contact, channel, free-text message, created time). Include a way to paste a forwarded WhatsApp message.
+  2. List and filter enquiries by status (`new`, `contacted`, `quoted`, `won`, `lost`) and by assigned staff member.
+  3. Assign an enquiry to a staff member and record follow-up notes with timestamps.
+  4. **AI triage:** from the free-text message, extract a structured summary (requirement type e.g., kitchen/wardrobe/full home, budget if mentioned, location, urgency) and suggest a priority. Staff can accept or edit the suggestion. The app must work if the AI step fails.
+  5. Seed data with at least 15 realistic enquiries, including messy ones (mixed Hindi/Telugu-English, missing details, spam).
+
+  **Should**
+  - A "needs follow-up today" view.
+  - Duplicate detection (same phone number).
+
+  **Stretch**
+  - A tiny evaluation script that runs the triage on the seed set and reports how often the extraction is right against hand labels.
+
+  **Provided:** a mock LLM module (`mock_llm.extract(text) -> json`) with deterministic, sometimes-wrong outputs, plus the seed message list in a JSON file.
+
+  ### Candidate rules
+  - **Time box:** stated per assignment (3–4 hours). Stop when time is up and list what you would do next. Work beyond the time box does not earn extra credit.
+  - **Window:** you have 7 days to choose when to do it. Extensions and accessibility accommodations are available on request, with no reason needed beyond "I need it".
+  - **AI tools are allowed.** Use any AI tool you like. You must disclose how you used it in `AI_USAGE.md`. Honest disclosure is never penalised. Hidden use that we discover in live verification is noted.
+  - **No paid services needed.** Where an LLM is part of the product, you may call a real provider (your choice) or use the provided mock provider. A clean interface around a mock scores the same as a live API call.
+  - **The scenarios are fictional.** We do not use your work commercially, and employers do not get rights to your code. You keep ownership of your code.
+  - **Stack:** your choice unless the brief says otherwise. Pick what makes you productive.
+
+  ### 0.2 Required submission package
+  | File | Contents |
+  |---|---|
+  | Git repository (public link or zip with `.git`) | Your code with commit history. Please commit as you go. |
+  | `README.md` | What it does, how to run it (including seed data), what is done and not done. |
+  | `DECISIONS.md` | Assumptions, key decisions and the alternatives you rejected, plus what you would do with another day. Bullet points are fine. |
+  | `AI_USAGE.md` | Tools used; what you used them for; what you checked, changed or rejected. |
+  | Time log | A short section in the README, e.g., "planning 20m, backend 90m, UI 60m, tests 30m, docs 20m". |
+rubric:
+  problem_solving:
+    L2: Handles clean enquiries only; messy or partial messages break the flow.
+    L3: Handles missing fields, spam and duplicates sensibly; assumptions documented.
+    L5: Reframes the core problem (e.g., "lost follow-ups" is the real pain) and designs around it with clear reasoning.
+  product_intelligence:
+    L2: Generic CRUD; no sense of the owner's or staff's day.
+    L3: Core workflow fits a small sales team; "not done" list shows deliberate scope cuts.
+    L5: Small-business-aware choices (mobile-first for staff, one-tap call/WhatsApp links, low data entry) plus a measurable success metric (e.g., time to first contact).
+  ai_leverage:
+    L2: LLM output used directly with no validation; failure crashes the flow.
+    L3: Structured output with schema validation, editable suggestion, graceful fallback; honest `AI_USAGE.md`.
+    L5: Evaluation on labelled seed data with failure analysis; handles code-mixed text; explains where AI should *not* decide (e.g., never auto-marks `lost`).
+  technical_judgment:
+    L2: Schema allows inconsistent states (e.g., status free text); no tests.
+    L3: Sensible schema with status enum and audit trail of notes; tests for the triage parser and status transitions.
+    L5: Clear boundaries (triage as a replaceable service); considers PII in enquiry text and what is sent to an LLM; credible path to real WhatsApp integration.
+  execution:
+    L2: Several "must" items missing; setup needs guesswork.
+    L3: All "must" items work from README instructions; incremental commits.
+    L5: Must + should + stretch eval, clean history, one-command setup with seed data, within the time box.
+  communication:
+    L2: README is setup only; decisions not explained.
+    L3: README and DECISIONS explain scope, trade-offs and limitations clearly.
+    L5: Includes a one-paragraph summary the business owner could understand plus crisp technical notes.
+followups:
+- The owner says, "Just let the AI set the status automatically." What do you recommend and why?
+- How would you know whether the AI triage is helping the sales staff? What would you measure in the first month?
+- Which enquiry data is sensitive, and what would you avoid sending to a third-party LLM?
+- If enquiries grow from 30/day to 3,000/day across 50 franchise stores, what breaks first in your design?
+- Which part of your code did AI write that you changed the most, and why?
+followups_to_ask: 4
+verification:
+  explain: '"Walk me through what happens from pasting a WhatsApp message to a staff member seeing a suggested priority." Then pick the triage validation code and ask the candidate to explain it line by line.'
+  change: '"The owner now wants enquiries to be automatically assigned round-robin to staff, but leads above ₹5 lakh budget should always go to the owner. How does your design change?" Look for: where the rule lives, handling of unknown budget, overriding assignments, auditability.'
+  debug: '"Staff report that some enquiries show priority ''high'' even though the message says ''just browsing, maybe next year''. Where would you look?" Look for: checking the stored raw LLM output vs the parsed value, default values when parsing fails, prompt or mock behaviour, adding a test case.'
+  defend: 'Challenge 2 entries from `DECISIONS.md`. Default challenges if few decisions are listed: (a) "Why not just use a spreadsheet plus a form tool?" (b) "Why did you allow staff to edit the AI output instead of retraining or improving the prompt?"'

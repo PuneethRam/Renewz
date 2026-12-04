@@ -1,0 +1,86 @@
+# FSE-1@1.0.0 — generated from REN-3 assignment-library 1.0.0. Frozen once published.
+code: FSE-1
+version: 1.0.0
+framework_version: 1.0.0
+rubric_version: 1.0.0
+source: REN-3#document-assignment-library@1.0.0
+role_key: full_stack_engineer
+title: Clinic appointment booking
+time_box_minutes: 240
+primary_signals:
+- technical_judgment
+- execution
+- problem_solving
+brief_md: |
+  # Clinic appointment booking
+
+  *CareWell* runs 3 small clinics in Bengaluru with 2–4 doctors each. Patients book by phone; receptionists use a paper diary, and double bookings happen.
+
+  Build a booking system with a patient-facing booking page and a receptionist view.
+
+  **Must**
+  1. Doctors have weekly availability (e.g., Mon–Sat, 10:00–13:00 and 17:00–20:00) in 15-minute slots, plus leave days.
+  2. Patients pick a clinic, doctor and free slot, and book with name and phone number.
+  3. **No double booking**, even when two people book the same slot at the same moment.
+  4. Receptionists see the day's schedule per clinic, and can cancel or reschedule.
+  5. Tests for availability calculation and for the double-booking guarantee.
+
+  **Should**
+  - SMS/WhatsApp reminder hook (log to console; no real messages).
+  - Handle a doctor's leave added after bookings exist (affected bookings are flagged for the receptionist).
+
+  **Stretch**
+  - Simple role-based access for receptionists vs patients.
+
+  ### Candidate rules
+  - **Time box:** stated per assignment (3–4 hours). Stop when time is up and list what you would do next. Work beyond the time box does not earn extra credit.
+  - **Window:** you have 7 days to choose when to do it. Extensions and accessibility accommodations are available on request, with no reason needed beyond "I need it".
+  - **AI tools are allowed.** Use any AI tool you like. You must disclose how you used it in `AI_USAGE.md`. Honest disclosure is never penalised. Hidden use that we discover in live verification is noted.
+  - **No paid services needed.** Where an LLM is part of the product, you may call a real provider (your choice) or use the provided mock provider. A clean interface around a mock scores the same as a live API call.
+  - **The scenarios are fictional.** We do not use your work commercially, and employers do not get rights to your code. You keep ownership of your code.
+  - **Stack:** your choice unless the brief says otherwise. Pick what makes you productive.
+
+  ### 0.2 Required submission package
+  | File | Contents |
+  |---|---|
+  | Git repository (public link or zip with `.git`) | Your code with commit history. Please commit as you go. |
+  | `README.md` | What it does, how to run it (including seed data), what is done and not done. |
+  | `DECISIONS.md` | Assumptions, key decisions and the alternatives you rejected, plus what you would do with another day. Bullet points are fine. |
+  | `AI_USAGE.md` | Tools used; what you used them for; what you checked, changed or rejected. |
+  | Time log | A short section in the README, e.g., "planning 20m, backend 90m, UI 60m, tests 30m, docs 20m". |
+rubric:
+  problem_solving:
+    L2: Availability works for simple cases; leave and edge times wrong.
+    L3: Correct slot generation including leave and boundaries; concurrency risk identified.
+    L5: Handles reschedule races, leave-after-booking and time zone/DST assumptions explicitly, with reasoning.
+  product_intelligence:
+    L2: Receptionist view is an afterthought.
+    L3: Both views support the core tasks clearly.
+    L5: Designs for the receptionist's busy desk (fast search by phone, walk-ins) and notes on no-show reduction.
+  ai_leverage:
+    L2: Disclosure missing or vague.
+    L3: Honest disclosure; generated code verified with tests.
+    L5: Shows a deliberate, verified AI workflow (e.g., AI drafted tests that were then checked against edge cases). *(AI leverage here is about development practice; no AI feature is required.)*
+  technical_judgment:
+    L2: Double booking prevented only in UI or app memory.
+    L3: Database-level guarantee (unique constraint or transaction with locking) with a concurrency test.
+    L5: Clear reasoning on locking strategies, idempotent booking requests, and data model for recurring availability vs exceptions.
+  execution:
+    L2: Booking flow broken or untested.
+    L3: All must items work; tests pass from the README.
+    L5: Must + should + stretch, clean history, within time.
+  communication:
+    L2: Decisions not explained.
+    L3: Clear README and trade-offs.
+    L5: Concise design note a teammate could extend without asking questions.
+followups:
+- How exactly does your system guarantee no double booking? What happens if the app runs on two servers?
+- Why did you model availability the way you did? What breaks if a doctor works on alternate Saturdays?
+- How would you add online payment for booking without creating "paid but no slot" situations?
+- What would you test next if you had another two hours?
+followups_to_ask: 4
+verification:
+  explain: '"Walk me from a patient clicking a slot to the row being stored. Where is the guarantee enforced?"'
+  change: '"Some consultations take 30 minutes and some 15, chosen at booking." Look for: slot model changes, overlapping-interval checks, migration of existing data.'
+  debug: '"Receptionists in one clinic see evening slots shifted by 5.5 hours." Look for: UTC vs local storage, server vs browser time zone, reproducing with a test.'
+  defend: 'Challenge 2 decisions. Defaults: (a) "Why not simply check availability before inserting?" (b) "Why this stack for a 3-clinic business?"'
