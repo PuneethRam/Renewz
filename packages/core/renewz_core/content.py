@@ -172,6 +172,24 @@ def load_assignments(root: Path = CONTENT_ROOT) -> tuple[Assignment, ...]:
     return tuple(out)
 
 
+class Notice(BaseModel):
+    purpose: str
+    version: str
+    body_md: str
+    sha256: str
+
+
+@lru_cache
+def load_notice(purpose: str, version: str, root: Path = CONTENT_ROOT) -> Notice:
+    """Candidate-facing consent notice, versioned like other content."""
+    if not SEMVER.fullmatch(version) or not re.fullmatch(r"[a-z_]+", purpose):
+        raise FileNotFoundError(f"invalid notice {purpose}@{version}")
+    body = (root / "notices" / purpose / f"{version}.md").read_text(encoding="utf-8")
+    return Notice(
+        purpose=purpose, version=version, body_md=body, sha256=hashlib.sha256(body.encode()).hexdigest()
+    )
+
+
 def get_assignment(code: str, version: str, root: Path = CONTENT_ROOT) -> Assignment:
     for a in load_assignments(root):
         if a.code == code and a.version == version:

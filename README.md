@@ -33,6 +33,8 @@ content/assignments/<CODE>/<ver>.yaml brief, rubric (L2/L3/L5), follow-ups, live
 packages/core/renewz_core/            models, content loader/sync, rules, LLM gateway (+ mock)
 services/api/renewz_api/              FastAPI app
 services/worker/renewz_worker/        arq worker, safe tar extractor
+web/                                  Next.js employer pages and candidate portal (/c/[token])
+content/notices/<purpose>/<ver>.md    candidate consent notice (versioned)
 migrations/                           Alembic (includes append-only triggers)
 scripts/                              no_exec_guard.py, sync_content.py
 infra/docker-compose.yml              Postgres, Redis, MinIO for local dev
@@ -53,7 +55,26 @@ cp .env.example .env
 .venv/bin/python scripts/sync_content.py
 .venv/bin/uvicorn renewz_api.main:app --reload     # http://localhost:8000/docs
 .venv/bin/arq renewz_worker.main.WorkerSettings
+.venv/bin/python scripts/seed_dev.py                   # org + admin@example.com + reviewer@example.com
+(cd web && npm ci && cp .env.example .env.local && npm run dev)   # http://localhost:3000
 ```
+
+Sign in at `/login` with `admin@example.com`. In `local`/`test` the API returns the
+magic-link token directly instead of emailing it; outside those environments it never
+does, and `RENEWZ_SESSION_SECRET` must be set.
+
+## Employer and candidate flow (week 3)
+
+| Step | API |
+|---|---|
+| Paste JD | `POST /roles` |
+| AI draft (responsibilities → dimensions, weights) | `POST /roles/{id}/draft-framework` — prompt `role_config_draft@1.0.0`; every provider attempt is an `llm_call` row; if all fail, the draft keeps role-default weights |
+| Edit | `PUT /roles/{id}/config` — weights 5–35 summing to 100, ≤3 subfocus notes per dimension |
+| Pick assignment (library only) | `GET /roles/{id}/assignment-options`, `PUT /roles/{id}/assignment` |
+| Invite | `POST /roles/{id}/invitations` — locks the config; later edits create `version+1`; only the token hash is stored |
+| Candidate | `GET /c/{token}`, `POST /c/{token}/consent`, `POST /c/{token}/submission`, `POST /c/{token}/withdraw` |
+
+Every mutation writes an `audit_event`. Evaluation of submissions starts in week 4.
 
 ## Checks
 

@@ -1,13 +1,32 @@
-"""FastAPI application. Week 2: health and read-only content endpoints."""
+"""FastAPI application: health, content, auth, employer roles and the candidate portal."""
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from renewz_api import routes_auth, routes_candidate, routes_roles
 from renewz_core import PIPELINE_VERSION
 from renewz_core.content import Assignment, Framework, load_assignments, load_framework
+from renewz_core.errors import DomainError
+from renewz_core.settings import get_settings
 
-app = FastAPI(title="Renewz API", version="0.1.0")
+app = FastAPI(title="Renewz API", version="0.2.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[get_settings().web_base_url.rstrip("/")],
+    allow_methods=["GET", "POST", "PUT"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.include_router(routes_auth.router)
+app.include_router(routes_roles.router)
+app.include_router(routes_candidate.router)
+
+
+@app.exception_handler(DomainError)
+def _domain_error(_request: Request, exc: DomainError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
 @app.get("/health")

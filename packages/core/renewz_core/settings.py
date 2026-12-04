@@ -28,11 +28,22 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
 
+    # Signs employer/reviewer login and session tokens. Required outside local/test.
+    session_secret: SecretStr | None = None
+    login_token_ttl_s: int = 15 * 60
+    session_ttl_s: int = 12 * 60 * 60
+    web_base_url: str = "http://localhost:3000"
+    invite_ttl_days: int = 14
+
     github_token: SecretStr | None = None  # optional; raises GitHub API rate limits for public repos
 
     snapshot_max_bytes: int = 50 * 1024 * 1024
     snapshot_max_files: int = 5000
     snapshot_timeout_s: int = 60
+
+    @property
+    def is_dev(self) -> bool:
+        return self.env in ("local", "test")
 
 
 @lru_cache
