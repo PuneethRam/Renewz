@@ -518,12 +518,16 @@ def extract(
         )
     )  # noqa: E501
     if injections:
-        flags.append(
-            (
-                "prompt_injection_detected",
-                "Text addressed to an automated grader at: " + ", ".join(injections[:10]),
-            )
-        )  # noqa: E501
+        # Matches inside test files are usually fixtures for the candidate's own injection
+        # defences, so they are listed apart rather than dropped: the reviewer still decides.
+        in_tests = [w for w in injections if TEST_PATH.search(w.split("#L", 1)[0])]
+        elsewhere = [w for w in injections if w not in in_tests]
+        parts = []
+        if elsewhere:
+            parts.append("Text addressed to an automated grader at: " + ", ".join(elsewhere[:10]))
+        if in_tests:
+            parts.append("Inside test files (likely fixtures): " + ", ".join(in_tests[:10]))
+        flags.append(("prompt_injection_detected", ". ".join(parts)))
     return Extraction(items=items, flags=flags)
 
 
