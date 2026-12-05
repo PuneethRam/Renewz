@@ -130,6 +130,13 @@ export type InvitationRow = {
   expires_at: string;
   config_version: number;
   assignment: string;
+  evaluation: EvaluationSummary | null;
+};
+
+export type EvaluationSummary = {
+  id: string;
+  status: "queued" | "extracting" | "scoring" | "proposed" | "in_review" | "approved" | "released" | "failed";
+  status_detail: string | null;
 };
 
 export type PortalView = {

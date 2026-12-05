@@ -66,11 +66,28 @@ def mock_provider() -> MockProvider:
     return MockProvider(responders=dict(MOCK_RESPONDERS))
 
 
+class FakeQueue:
+    """Records enqueued evaluations instead of talking to Redis."""
+
+    def __init__(self) -> None:
+        self.enqueued: list[uuid.UUID] = []
+
+    def evaluation(self, evaluation_id: uuid.UUID) -> bool:
+        self.enqueued.append(evaluation_id)
+        return True
+
+
 @pytest.fixture
-def client(db, world, mock_provider):
+def queue() -> FakeQueue:
+    return FakeQueue()
+
+
+@pytest.fixture
+def client(db, world, mock_provider, queue):
     app.dependency_overrides[deps.get_db] = lambda: db
     app.dependency_overrides[get_settings] = lambda: world.settings
     app.dependency_overrides[deps.get_gateway] = lambda: Gateway(providers=[mock_provider])
+    app.dependency_overrides[deps.get_enqueuer] = lambda: queue
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

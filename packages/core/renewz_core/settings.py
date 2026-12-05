@@ -23,10 +23,29 @@ class Settings(BaseSettings):
     s3_access_key_id: SecretStr | None = None
     s3_secret_access_key: SecretStr | None = None
 
-    # LLM providers. `mock` is the default so local dev and CI never call a real provider.
+    # LLM providers, in fallback order. `mock` is the default so local dev and CI never call a
+    # real provider. Real values: ["anthropic", "openai"].
     llm_providers: list[str] = ["mock"]
     anthropic_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
+    # Model per purpose; "default" applies to any purpose not listed. Changing a model means
+    # rerunning the calibration fixtures before release (fairness note, model-drift control).
+    anthropic_models: dict[str, str] = {"default": "claude-opus-5-5"}
+    openai_models: dict[str, str] = {"default": "gpt-5"}
+    llm_timeout_s: float = 120.0
+    llm_max_output_tokens: int = 16000
+    # USD per million tokens as [input, output], for llm_call.cost_usd_micros. Unknown model → 0.
+    llm_prices_per_mtok: dict[str, tuple[float, float]] = {
+        "claude-opus-5-5": (4.0, 20.0),
+        "claude-sonnet-5-5": (2.0, 10.0),
+        "claude-haiku-4-5": (1.0, 5.0),
+    }
+    # Hard cap on input tokens summed over every LLM call in one evaluation.
+    evaluation_max_input_tokens: int = 200_000
+
+    # Where snapshots and raw LLM responses go: "s3" (R2/S3/MinIO) or "local" (a directory).
+    blob_backend: str = "local"
+    blob_local_dir: str = "var/blobs"
 
     # Signs employer/reviewer login and session tokens. Required outside local/test.
     session_secret: SecretStr | None = None
@@ -36,6 +55,9 @@ class Settings(BaseSettings):
     invite_ttl_days: int = 14
 
     github_token: SecretStr | None = None  # optional; raises GitHub API rate limits for public repos
+    github_api_url: str = "https://api.github.com"
+    snapshot_max_commits: int = 250
+    snapshot_commit_details: int = 40  # per-commit stats are one API call each
 
     snapshot_max_bytes: int = 50 * 1024 * 1024
     snapshot_max_files: int = 5000

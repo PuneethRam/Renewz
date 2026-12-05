@@ -266,11 +266,19 @@ class RepoSnapshot(_Row, Base):
     file_count: Mapped[int] = mapped_column(Integer)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    default_branch: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Commit metadata from the GitHub API, without author names or emails.
+    commits: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
 
 
 class EvidenceItem(_Row, Base):
+    """Deterministic extraction output. `ref` (E1, E2, …) is what the LLM must cite."""
+
     __tablename__ = "evidence_item"
+    __table_args__ = (UniqueConstraint("evaluation_id", "ref"),)
     submission_id: Mapped[uuid.UUID] = _fk("submission.id")
+    evaluation_id: Mapped[uuid.UUID] = _fk("evaluation.id")
+    ref: Mapped[str] = mapped_column(String(8))
     source: Mapped[str] = mapped_column(EvidenceSourceEnum)
     pointer: Mapped[str] = mapped_column(Text)
     excerpt: Mapped[str] = mapped_column(Text, default="")
@@ -304,6 +312,7 @@ class Evaluation(_Row, Base):
         ),
         default="queued",
     )
+    status_detail: Mapped[str | None] = mapped_column(Text)
     report_flags: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     weighted_index: Mapped[Decimal | None] = mapped_column(Numeric(2, 1))
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -347,6 +356,7 @@ class DimensionScore(_Row, Base):
     proposed_level: Mapped[int | None] = mapped_column(SmallInteger)
     proposed_status: Mapped[str] = mapped_column(ScoreStatusEnum)
     proposed_confidence: Mapped[str] = mapped_column(ConfidenceEnum)
+    proposed_rationale: Mapped[str] = mapped_column(Text, default="", server_default="")
     limitations: Mapped[str] = mapped_column(Text, default="")
     llm_call_id: Mapped[uuid.UUID | None] = _fk("llm_call.id", nullable=True, index=False)
     final_level: Mapped[int | None] = mapped_column(SmallInteger)

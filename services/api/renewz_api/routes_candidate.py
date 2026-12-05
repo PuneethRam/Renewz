@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from renewz_api.deps import Db
+from renewz_api.deps import Db, Queue
 from renewz_core import candidates as svc
 
 router = APIRouter(prefix="/c/{token}", tags=["candidate"])
@@ -26,10 +26,11 @@ def consent(token: str, body: svc.ConsentInput, db: Db) -> dict:
 
 
 @router.post("/submission", status_code=201)
-def submit(token: str, body: svc.SubmissionInput, db: Db) -> dict:
+def submit(token: str, body: svc.SubmissionInput, db: Db, queue: Queue) -> dict:
     inv = svc.resolve(db, token)
-    sub = svc.submit(db, inv, body)
+    sub, ev = svc.submit(db, inv, body)
     db.commit()
+    queue.evaluation(ev.id)  # best effort; the worker sweep catches anything missed
     return {"id": sub.id, "repo_url": sub.repo_url, "submitted_at": sub.submitted_at, "status": inv.status}
 
 

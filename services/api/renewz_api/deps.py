@@ -1,4 +1,4 @@
-"""Request dependencies: database session, settings, LLM gateway, authentication, org membership."""
+"""Request dependencies: database session, settings, LLM gateway, job queue, authentication, membership."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from renewz_core import models as m
 from renewz_core.db import session_factory
 from renewz_core.llm import Gateway
 from renewz_core.llm.factory import build_gateway
+from renewz_core.queue import ArqEnqueuer, Enqueuer
 from renewz_core.settings import Settings, get_settings
 
 EMPLOYER_ADMIN = ("employer_admin",)
@@ -32,9 +33,14 @@ def get_gateway(settings: Annotated[Settings, Depends(get_settings)]) -> Gateway
     return build_gateway(settings)
 
 
+def get_enqueuer(settings: Annotated[Settings, Depends(get_settings)]) -> Enqueuer:
+    return ArqEnqueuer(settings)
+
+
 Db = Annotated[Session, Depends(get_db)]
 Config = Annotated[Settings, Depends(get_settings)]
 Llm = Annotated[Gateway, Depends(get_gateway)]
+Queue = Annotated[Enqueuer, Depends(get_enqueuer)]
 
 
 def current_user(

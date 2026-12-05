@@ -30,9 +30,11 @@ REN-3 (`framework-v1`, `assignment-library`, `fairness-safeguards`, all 1.0.0).
 ```
 content/framework/1.0.0.yaml          D1–D6 anchors, weights, confidence rules (REN-3)
 content/assignments/<CODE>/<ver>.yaml brief, rubric (L2/L3/L5), follow-ups, live-verification guide
-packages/core/renewz_core/            models, content loader/sync, rules, LLM gateway (+ mock)
+packages/core/renewz_core/            models, content loader/sync, rules, LLM gateway (mock, Anthropic,
+                                      OpenAI), dimension scoring, evaluations, blob store, queue
 services/api/renewz_api/              FastAPI app
-services/worker/renewz_worker/        arq worker, safe tar extractor
+services/worker/renewz_worker/        arq worker: GitHub snapshot, safe tar extractor, static evidence
+                                      extraction, evaluation pipeline
 web/                                  Next.js employer pages and candidate portal (/c/[token])
 content/notices/<purpose>/<ver>.md    candidate consent notice (versioned)
 migrations/                           Alembic (includes append-only triggers)
@@ -74,7 +76,42 @@ does, and `RENEWZ_SESSION_SECRET` must be set.
 | Invite | `POST /roles/{id}/invitations` — locks the config; later edits create `version+1`; only the token hash is stored |
 | Candidate | `GET /c/{token}`, `POST /c/{token}/consent`, `POST /c/{token}/submission`, `POST /c/{token}/withdraw` |
 
-Every mutation writes an `audit_event`. Evaluation of submissions starts in week 4.
+Every mutation writes an `audit_event`.
+
+## Evaluation pipeline (week 4)
+
+Submitting creates a `queued` evaluation (with framework, role-config, assignment, rubric
+and pipeline versions copied onto it) and enqueues an arq job. The worker:
+
+1. **Snapshot.** Pins the newest default-branch commit at or before the submission time,
+   reads commit metadata (no author names or emails) and downloads the tarball through the
+   GitHub REST API. Limits: 50 MB, 5,000 files, 60 s; a cut-off snapshot is kept and flagged
+   `snapshot_truncated`. Stored once per submission (`RENEWZ_BLOB_BACKEND`); reruns reuse it.
+2. **Evidence (no LLM, nothing executed).** `renewz_worker.evidence` reads the inert files and
+   writes `evidence_item` rows `E1…En`: file tree, README / DECISIONS / AI_USAGE, time log,
+   tests (read, not run), per-assignment regex signals (e.g. FSE-1 uniqueness and locking),
+   key files, commit history, the write-up and follow-up answers. Candidate name, email and
+   GitHub handle become `[CANDIDATE]`. Reviewer flags: `secret_committed` (values never
+   stored), `prompt_injection_detected`, `exceeded_time_box`.
+3. **Proposals.** One `dimension_score@1.0.0` call per dimension. Output must cite refs shown in
+   that prompt; one repair retry, then the next provider; if all fail the dimension is
+   `insufficient_evidence` ("automatic proposal failed"). Confidence is clamped to `medium`.
+   Every attempt is an `llm_call` row with provider, model, prompt version and hash, tokens,
+   cost and a stored raw response. A per-evaluation input-token budget applies.
+4. **Proposed.** Flags, a provisional weighted index, status `proposed`, ready for review (week 5).
+
+| Step | API |
+|---|---|
+| Status per candidate | `GET /roles/{id}/invitations` → `evaluation.status` |
+| Anonymised proposal, versions, flags, LLM audit trail | `GET /evaluations/{id}` (any org member) |
+| Evidence items | `GET /evaluations/{id}/evidence` |
+| Rerun (failed or proposed only) | `POST /evaluations/{id}/rerun` (employer admin) |
+
+Providers: `RENEWZ_LLM_PROVIDERS=["anthropic","openai"]` with `RENEWZ_ANTHROPIC_API_KEY` /
+`RENEWZ_OPENAI_API_KEY` from the host's secrets. Defaults: `claude-opus-5-5` (structured
+outputs), then `gpt-5` (JSON mode); override per purpose with `RENEWZ_ANTHROPIC_MODELS` /
+`RENEWZ_OPENAI_MODELS`. A model or prompt change needs the calibration fixtures rerun before
+release. The worker re-enqueues `queued` evaluations on startup and every minute.
 
 ## Checks
 
@@ -85,10 +122,12 @@ RENEWZ_TEST_DATABASE_URL=postgresql+psycopg://renewz:renewz@localhost:5432/renew
 ```
 
 `RENEWZ_TEST_DATABASE_URL` must point at a disposable database: the suite resets its
-schema. Without it, database tests are skipped. Tests use the mock LLM provider only.
+schema. Without it, database tests are skipped. Tests use the mock LLM provider and fake
+GitHub / provider clients only; CI never calls a real provider or GitHub.
 
 ## Status
 
-Week 2 (scaffold, schema, migrations, content loader, CI) is done. Next: JD → framework
-draft → edit → assignment selection, candidate portal and submission (week 3); the
-Next.js app under `apps/web/` lands with those flows.
+Weeks 2–4 are done: scaffold and CI; JD → framework → assignment → invitation → candidate
+portal; snapshot, static evidence, multi-provider dimension proposals. Next (week 5):
+reviewer workbench with overrides, release, capability report and compare pages, and
+internal sample submissions for calibration.

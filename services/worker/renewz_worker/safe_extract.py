@@ -9,6 +9,7 @@ Permissions are normalised so nothing extracted is executable.
 from __future__ import annotations
 
 import tarfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
@@ -47,11 +48,28 @@ def safe_extract(
     max_bytes: int,
     max_files: int,
     strip_top: bool = True,
+    partial_ok: bool = False,
 ) -> ExtractResult:
-    """Extract a .tar.gz stream into `dest`. GitHub tarballs wrap content in one top directory."""
+    """Extract a .tar.gz stream into `dest`. GitHub tarballs wrap content in one top directory.
+
+    `partial_ok`: the stream was cut short on purpose (download size or time limit). Keep
+    what was extracted before the cut and mark the result truncated instead of failing.
+    """
     dest = dest.resolve()
     dest.mkdir(parents=True, exist_ok=True)
     result = ExtractResult(root=dest)
+    try:
+        _extract_into(fileobj, dest, result, max_bytes=max_bytes, max_files=max_files, strip_top=strip_top)
+    except (tarfile.ReadError, EOFError, zlib.error):
+        if not partial_ok:
+            raise
+        result.truncated = True
+    return result
+
+
+def _extract_into(
+    fileobj: BinaryIO, dest: Path, result: ExtractResult, *, max_bytes: int, max_files: int, strip_top: bool
+) -> None:
     with tarfile.open(fileobj=fileobj, mode="r|*") as tar:
         for member in tar:
             if member.isdir():
@@ -89,4 +107,3 @@ def safe_extract(
             result.files.append(str(rel))
             if result.truncated:
                 break
-    return result

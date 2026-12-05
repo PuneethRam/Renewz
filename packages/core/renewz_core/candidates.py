@@ -1,8 +1,8 @@
 """Candidate portal (`/c/{token}`): brief, consent, submission, withdrawal.
 
 Consent is explicit and recorded before any submission data is accepted (fairness
-§6). Withdrawal is always available and needs no reason. Evaluation is queued by the
-worker pipeline (week 4); this module only records the submission.
+§6). Withdrawal is always available and needs no reason. A submission creates a
+`queued` evaluation in the same transaction; the API then hands it to the worker.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from renewz_core import audit
+from renewz_core import audit, evaluations
 from renewz_core import models as m
 from renewz_core.auth import hash_invite_token
 from renewz_core.content import get_assignment, load_notice
@@ -152,7 +152,7 @@ def give_consent(session: Session, inv: m.Invitation, data: ConsentInput) -> Non
     )
 
 
-def submit(session: Session, inv: m.Invitation, data: SubmissionInput) -> m.Submission:
+def submit(session: Session, inv: m.Invitation, data: SubmissionInput) -> tuple[m.Submission, m.Evaluation]:
     _require_open(inv)
     if inv.status != "started" or not _consents(session, inv).get("assessment"):
         raise Conflict("consent to the assessment notice before submitting")
@@ -186,7 +186,8 @@ def submit(session: Session, inv: m.Invitation, data: SubmissionInput) -> m.Subm
         actor_kind="candidate",
         data={"repo_url": repo_url},
     )
-    return sub
+    ev = evaluations.create_for_submission(session, sub)
+    return sub, ev
 
 
 def withdraw(session: Session, inv: m.Invitation) -> None:

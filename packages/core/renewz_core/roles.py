@@ -17,12 +17,12 @@ from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from renewz_core import audit
+from renewz_core import audit, evaluations, llm_calls
 from renewz_core import models as m
 from renewz_core.auth import hash_invite_token
 from renewz_core.content import Assignment, DimensionKey, Framework, load_assignments, load_framework
 from renewz_core.errors import Conflict, Invalid, NotFound
-from renewz_core.llm import AllProvidersFailed, Gateway, LlmCallRecord
+from renewz_core.llm import AllProvidersFailed, Gateway
 from renewz_core.prompts import ROLE_CONFIG_DRAFT, ensure_prompt_version
 from renewz_core.rules import validate_weights
 from renewz_core.settings import Settings
@@ -174,30 +174,6 @@ def update_config(
     return cfg
 
 
-def _persist_llm_calls(session: Session, records: list[LlmCallRecord]) -> list[m.LlmCall]:
-    rows = [
-        m.LlmCall(
-            evaluation_id=None,
-            purpose=r.purpose,
-            model_provider=r.model_provider,
-            model_id=r.model_id,
-            prompt_name=r.prompt_name,
-            prompt_version=r.prompt_version,
-            prompt_sha256=r.prompt_sha256,
-            input_tokens=r.input_tokens,
-            output_tokens=r.output_tokens,
-            latency_ms=r.latency_ms,
-            cost_usd_micros=r.cost_usd_micros,
-            status=r.status,
-            error=r.error,
-        )
-        for r in records
-    ]
-    session.add_all(rows)
-    session.flush()
-    return rows
-
-
 def draft_framework(
     session: Session, role: m.JobRole, gateway: Gateway, *, actor_id: uuid.UUID
 ) -> tuple[m.RoleConfigVersion, str | None]:
@@ -230,7 +206,7 @@ def draft_framework(
             validate=lambda d: config_errors(d.weights, d.subfocus, fw),
         )
     except AllProvidersFailed as exc:
-        _persist_llm_calls(session, exc.records)
+        llm_calls.persist(session, exc.records)
         audit.record(
             session,
             action="role_config.draft_failed",
@@ -240,7 +216,7 @@ def draft_framework(
             actor_id=actor_id,
         )
         return cfg, None
-    rows = _persist_llm_calls(session, records)
+    rows = llm_calls.persist(session, records)
     cfg.weights = dict(draft.weights)
     cfg.subfocus = {k: list(v) for k, v in draft.subfocus.items() if v}
     cfg.responsibility_map = [r.model_dump() for r in draft.responsibilities]
@@ -442,6 +418,15 @@ def list_invitations(session: Session, role: m.JobRole) -> list[dict]:
         .where(m.RoleConfigVersion.job_role_id == role.id)
         .order_by(m.Invitation.created_at, m.Invitation.id)
     ).all()
+    evals = {
+        inv_id: ev
+        for inv_id, ev in session.execute(
+            select(m.Submission.invitation_id, m.Evaluation)
+            .join(m.Evaluation, m.Evaluation.submission_id == m.Submission.id)
+            .where(m.Submission.invitation_id.in_([r[0].id for r in rows]))
+            .order_by(m.Evaluation.created_at)
+        )
+    }
     return [
         {
             "id": inv.id,
@@ -452,6 +437,7 @@ def list_invitations(session: Session, role: m.JobRole) -> list[dict]:
             "expires_at": inv.expires_at,
             "config_version": cfg_version,
             "assignment": f"{code}@{av.version}",
+            "evaluation": evaluations.summary(evals.get(inv.id)),
         }
         for inv, cand, cfg_version, code, av in rows
     ]

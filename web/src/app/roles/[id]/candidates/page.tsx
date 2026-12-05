@@ -90,6 +90,7 @@ export default function Candidates({ params }: { params: Promise<{ id: string }>
             <tr>
               <th>Candidate</th>
               <th>Status</th>
+              <th>Evaluation</th>
               <th>Assignment</th>
               <th>Framework</th>
               <th>Invited</th>
@@ -106,6 +107,21 @@ export default function Candidates({ params }: { params: Promise<{ id: string }>
                 </td>
                 <td>
                   <span className="badge">{r.status}</span>
+                </td>
+                <td>
+                  {r.evaluation ? (
+                    <>
+                      <span className="badge">{r.evaluation.status}</span>
+                      {r.evaluation.status_detail && (
+                        <>
+                          <br />
+                          <span className="muted">{r.evaluation.status_detail}</span>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
                 </td>
                 <td>{r.assignment}</td>
                 <td>v{r.config_version}</td>

@@ -1,7 +1,8 @@
-"""Build the gateway from settings. Real providers arrive in week 4 (keys via Paperclip connections).
+"""Build the gateway from settings: providers in fallback order (e.g. anthropic → openai).
 
 The mock's responders are deterministic heuristics so the local demo runs end to end
-without any provider key. They are clearly labelled as mock output in `llm_call`.
+without any provider key. They are clearly labelled as mock output in `llm_call`
+(provider `mock`, model `mock-1`) and in their rationale text.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 from renewz_core import DIMENSIONS
 from renewz_core.llm.gateway import Gateway, Provider
 from renewz_core.llm.mock import MockProvider
+from renewz_core.llm.providers import AnthropicProvider, OpenAIProvider
 from renewz_core.settings import Settings
 
 _KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -55,7 +57,45 @@ def mock_role_config_draft(_purpose: str, prompt: str, _schema: dict[str, Any]) 
     }
 
 
-MOCK_RESPONDERS = {"role_config_draft": mock_role_config_draft}
+# Which evidence sources the mock looks at first for each dimension.
+_MOCK_SOURCES: dict[str, tuple[str, ...]] = {
+    "problem_solving": ("decision_notes", "tests", "code", "followup_answers"),
+    "product_intelligence": ("readme", "decision_notes", "followup_answers"),
+    "ai_leverage": ("ai_usage_log", "tests", "decision_notes"),
+    "technical_judgment": ("code", "tests", "decision_notes"),
+    "execution": ("commit_history", "readme", "tests", "time_log"),
+    "communication": ("readme", "decision_notes", "followup_answers"),
+}
+_EVIDENCE_LINE = re.compile(r"^\[(E\d+)\] source=(\w+)", re.M)
+
+
+def mock_dimension_score(_purpose: str, prompt: str, _schema: dict[str, Any]) -> dict[str, Any]:
+    """Cite up to three shown items from the dimension's preferred sources; never `high`."""
+    dim = _between(prompt, "dimension_key")
+    shown = _EVIDENCE_LINE.findall(prompt)
+    wanted = _MOCK_SOURCES.get(dim, ())
+    picked = [(ref, src) for src in wanted for ref, s in shown if s == src][:3]
+    if not picked:
+        return {
+            "status": "insufficient_evidence",
+            "level": None,
+            "confidence": "low",
+            "evidence": [],
+            "rationale": "Mock proposal: no evidence from this dimension's usual sources.",
+            "limitations": "Mock provider; not a model judgement.",
+        }
+    sources = {src for _, src in picked}
+    return {
+        "status": "scored",
+        "level": 3 if len(picked) >= 3 and len(sources) >= 2 else 2,
+        "confidence": "medium" if len(sources) >= 2 else "low",
+        "evidence": [{"ref": ref, "note": f"Mock citation of {src} evidence."} for ref, src in picked],
+        "rationale": "Mock proposal (deterministic heuristic over evidence sources, not a model judgement).",
+        "limitations": "Mock provider; not a model judgement.",
+    }
+
+
+MOCK_RESPONDERS = {"role_config_draft": mock_role_config_draft, "dimension_score": mock_dimension_score}
 
 
 def build_gateway(settings: Settings) -> Gateway:
@@ -63,8 +103,31 @@ def build_gateway(settings: Settings) -> Gateway:
     for name in settings.llm_providers:
         if name == "mock":
             providers.append(MockProvider(responders=dict(MOCK_RESPONDERS)))
+        elif name == "anthropic":
+            if settings.anthropic_api_key is None:
+                raise ValueError("RENEWZ_ANTHROPIC_API_KEY is required for the anthropic provider")
+            providers.append(
+                AnthropicProvider(
+                    api_key=settings.anthropic_api_key.get_secret_value(),
+                    models=settings.anthropic_models,
+                    prices=settings.llm_prices_per_mtok,
+                    max_tokens=settings.llm_max_output_tokens,
+                    timeout_s=settings.llm_timeout_s,
+                )
+            )
+        elif name == "openai":
+            if settings.openai_api_key is None:
+                raise ValueError("RENEWZ_OPENAI_API_KEY is required for the openai provider")
+            providers.append(
+                OpenAIProvider(
+                    api_key=settings.openai_api_key.get_secret_value(),
+                    models=settings.openai_models,
+                    prices=settings.llm_prices_per_mtok,
+                    timeout_s=settings.llm_timeout_s,
+                )
+            )
         else:
-            raise ValueError(f"LLM provider {name!r} is not available yet (Anthropic/OpenAI land in week 4)")
+            raise ValueError(f"unknown LLM provider {name!r} (use mock, anthropic or openai)")
     if not providers:
         raise ValueError("RENEWZ_LLM_PROVIDERS is empty")
     return Gateway(providers=providers)
