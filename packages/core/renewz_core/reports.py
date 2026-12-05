@@ -87,7 +87,10 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
                 "decision": s.decision,
                 "rationale": s.proposed_rationale,
                 "limitations": s.limitations,
-                "review_reasons": [o["reason"] for o in overrides if o["dimension"] == dim],
+                # one override can change several fields, each logged with the same reason
+                "review_reasons": list(
+                    dict.fromkeys(o["reason"] for o in overrides if o["dimension"] == dim)
+                ),
                 "evidence": evidence,
             }
         )
@@ -148,6 +151,11 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
         report.pop("flags")
         report.pop("verification_guide")
         report.pop("live_notes")
+        # A cited live note is an interviewer note too: say it was cited, not what it says.
+        for p in report["profile"]:
+            for e in p["evidence"]:
+                if e["source"] == "live_verification":
+                    e.update(pointer=None, excerpt=None, note=None)
     else:
         report["candidate"] = review.identity(session, ev)
         report["overrides"] = overrides

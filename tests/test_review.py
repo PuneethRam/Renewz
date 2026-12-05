@@ -225,6 +225,20 @@ def test_live_note_enables_high_confidence_and_can_flag_contradictions(client, w
         == 422
     )  # a contradiction needs a description
 
+    # The candidate's report says a live note was cited but never shows what it says.
+    approve_all(client, world, ev, skip=(dim,))
+    assert client.post(f"/evaluations/{ev.id}/approve", headers=h(world, "reviewer")).status_code == 200
+    assert client.post(f"/evaluations/{ev.id}/release", headers=h(world)).status_code == 200
+    token = proposed[0]
+    mine = {p["dimension"]: p for p in client.get(f"/c/{token}/report").json()["profile"]}[dim]
+    [live] = [e for e in mine["evidence"] if e["source"] == "live_verification"]
+    assert live["ref"] == live_ref and live["excerpt"] is None and live["note"] is None
+    assert "row lock" not in str(mine)
+    assert mine["review_reasons"] == ["Live explanation confirmed the locking design."]  # one per override
+    employer = client.get(f"/reports/{ev.id}", headers=h(world)).json()
+    emp = {p["dimension"]: p for p in employer["profile"]}[dim]
+    assert "row lock" in next(e["excerpt"] for e in emp["evidence"] if e["ref"] == live_ref)
+
 
 def test_withdrawn_candidate_cannot_be_reviewed(client, world, db, proposed):
     token, _, ev = proposed

@@ -1,0 +1,388 @@
+"""End-to-end demo run against a running local stack (scripts/run_local.sh up). Local only.
+
+Drives the real API, worker and GitHub snapshot through the whole flow with two internal
+sample candidates: JD → AI draft → edited weights → library assignment → invitations →
+consent and submission → evidence and proposals → review (override, live note) → approval →
+release → report, compare and the candidate's own report. Each check prints PASS or FAIL;
+the summary goes to var/local/demo-e2e.json. Leaves the data in place so the pages can be
+opened afterwards.
+
+.venv/bin/python scripts/demo_e2e.py --api http://localhost:8300
+
+The sample submission repo defaults to this repository: it is public and small, not a real
+FSE-1 solution, so scores exercise the pipeline rather than calibrate it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import httpx
+
+from renewz_core import DIMENSIONS
+
+JD = """Full-Stack Engineer, 40-person B2B health-tech startup in Bengaluru.
+
+- Build and own appointment-booking features across a Next.js frontend and a Python API.
+- Design Postgres schemas that stay correct under concurrent writes.
+- Use AI coding tools well and review their output critically.
+- Write short design notes and explain trade-offs to product and clinical teams.
+"""
+
+CANDIDATES = (
+    {
+        "display_name": "Sample Candidate A",
+        "email": "sample.a@example.com",
+        "writeup": (
+            "I prioritised correctness of bookings: a unique constraint plus a row lock in one "
+            "transaction. I used Claude for the first draft of the API and rewrote the locking "
+            "code myself after its version raced. Trade-offs are in DECISIONS.md."
+        ),
+        "answer": "A unique constraint on (doctor, slot) and a row lock in one transaction.",
+    },
+    {
+        "display_name": "Sample Candidate B",
+        "email": "sample.b@example.com",
+        "writeup": (
+            "I focused on getting the end-to-end flow working first, then added tests for the "
+            "booking rules. AI tools wrote most of the boilerplate; I checked every migration."
+        ),
+        "answer": "I would add a database constraint; I ran out of time to test concurrency.",
+    },
+)
+
+
+class Run:
+    def __init__(self, api: str) -> None:
+        self.http = httpx.Client(base_url=api, timeout=60)
+        self.results: list[dict] = []
+
+    def check(self, name: str, ok: bool, detail: str = "") -> bool:
+        self.results.append({"step": name, "ok": bool(ok), "detail": detail})
+        print(f"{'PASS' if ok else 'FAIL'}  {name}{f' — {detail}' if detail else ''}")
+        return bool(ok)
+
+    def call(self, method: str, path: str, who: str | None = None, expect: int = 200, **kw) -> dict:
+        headers = {"Authorization": f"Bearer {self.tokens[who]}"} if who else {}
+        r = self.http.request(method, path, headers=headers, **kw)
+        if r.status_code != expect:
+            raise SystemExit(f"{method} {path} → {r.status_code} (wanted {expect}): {r.text[:500]}")
+        return r.json() if r.content else {}
+
+    def status(self, method: str, path: str, who: str | None = None, **kw) -> int:
+        headers = {"Authorization": f"Bearer {self.tokens[who]}"} if who else {}
+        return self.http.request(method, path, headers=headers, **kw).status_code
+
+    def sign_in(self, emails: dict[str, str]) -> None:
+        self.tokens: dict[str, str] = {}
+        for who, email in emails.items():
+            link = self.call("POST", "/auth/magic-link", json={"email": email}, expect=202)
+            if "dev_login_token" not in link:
+                raise SystemExit("no dev login token: is the API running with RENEWZ_ENV=local and seeded?")
+            sess = self.call("POST", "/auth/session", json={"token": link["dev_login_token"]})
+            self.tokens[who] = sess["session_token"]
+
+
+def wait_for_proposals(run: Run, role_id: str, timeout_s: int) -> list[dict]:
+    deadline = time.monotonic() + timeout_s
+    while True:
+        invs = run.call("GET", f"/roles/{role_id}/invitations", "admin")
+        states = [(i["evaluation"] or {}).get("status") for i in invs]
+        if all(s in ("proposed", "failed") for s in states):
+            return invs
+        if time.monotonic() > deadline:
+            raise SystemExit(f"evaluations not proposed after {timeout_s}s: {states}")
+        time.sleep(3)
+
+
+def main() -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("--api", default="http://localhost:8300")
+    p.add_argument("--web", default="http://localhost:3300")
+    p.add_argument("--repo", default="https://github.com/PuneethRam/Renewz")
+    p.add_argument("--admin", default="admin@example.com")
+    p.add_argument("--reviewer", default="reviewer@example.com")
+    p.add_argument("--timeout", type=int, default=600, help="seconds to wait for the worker")
+    args = p.parse_args()
+
+    run = Run(args.api)
+    run.check("API health", run.call("GET", "/health").get("status") == "ok")
+    run.sign_in({"admin": args.admin, "reviewer": args.reviewer})
+    me = run.call("GET", "/me", "admin")
+    org_id = me["orgs"][0]["id"]
+
+    # 1. JD → AI draft → employer edit
+    role = run.call(
+        "POST",
+        "/roles",
+        "admin",
+        expect=201,
+        json={
+            "org_id": org_id,
+            "title": "Full-Stack Engineer (demo)",
+            "role_key": "full_stack_engineer",
+            "jd_text": JD,
+        },
+    )
+    rid = role["id"]
+    draft = run.call("POST", f"/roles/{rid}/draft-framework", "admin")["config"]
+    src = draft.get("draft_source") or {}
+    run.check(
+        "AI draft records provider, model and prompt version",
+        bool(src.get("provider") and src.get("model") and src.get("prompt")),
+        f"{src.get('provider')}/{src.get('model')} {src.get('prompt')}",
+    )
+    weights = dict(draft["weights"])
+    run.check(
+        "draft weights are 5–35% and total 100",
+        sum(weights.values()) == 100 and all(5 <= w <= 35 for w in weights.values()),
+        json.dumps(weights),
+    )
+    bad = dict(weights)
+    bad[DIMENSIONS[0]] = bad[DIMENSIONS[0]] - 5 if bad[DIMENSIONS[0]] > 5 else bad[DIMENSIONS[0]] + 5
+    run.check(
+        "weights not totalling 100 are refused",
+        run.status("PUT", f"/roles/{rid}/config", "admin", json={"weights": bad}) == 422,
+    )
+    donor = max(DIMENSIONS, key=lambda d: weights[d])
+    taker = min(DIMENSIONS, key=lambda d: weights[d])
+    shift = min(5, weights[donor] - 5, 35 - weights[taker])
+    weights[donor] -= shift
+    weights[taker] += shift
+    edited = run.call("PUT", f"/roles/{rid}/config", "admin", json={"weights": weights})
+    run.check("employer edit saved", edited["weights"] == weights, f"{donor} −{shift}, {taker} +{shift}")
+
+    # 2. library assignment
+    options = run.call("GET", f"/roles/{rid}/assignment-options", "admin")
+    run.check(
+        "assignment options come from the library",
+        bool(options),
+        ", ".join(f"{o['code']}@{o['version']}" for o in options),
+    )
+    chosen = next((o for o in options if o["code"] == "FSE-1"), options[0])
+    cfg = run.call(
+        "PUT",
+        f"/roles/{rid}/assignment",
+        "admin",
+        json={"code": chosen["code"], "version": chosen["version"]},
+    )
+    run.check(
+        "assignment selected with rubric version",
+        bool(cfg["assignment"]["rubric_version"]),
+        f"{cfg['assignment']['code']}@{cfg['assignment']['version']}, "
+        f"rubric {cfg['assignment']['rubric_version']}",
+    )
+
+    # 3. invitations, consent, submission
+    tokens = []
+    for c in CANDIDATES:
+        inv = run.call(
+            "POST",
+            f"/roles/{rid}/invitations",
+            "admin",
+            expect=201,
+            json={"display_name": c["display_name"], "email": c["email"]},
+        )
+        tokens.append(inv["link"].rsplit("/", 1)[1])
+    locked = run.call("GET", f"/roles/{rid}", "admin")
+    run.check("first invitation locks the configuration", bool((locked.get("config") or {}).get("locked_at")))
+    for c, tok in zip(CANDIDATES, tokens, strict=True):
+        portal = run.call("GET", f"/c/{tok}")
+        run.check(
+            f"{c['display_name']}: submission refused before consent",
+            run.status(
+                "POST",
+                f"/c/{tok}/submission",
+                json={"repo_url": args.repo, "writeup_md": "x", "confirms_decisions_and_ai_usage": True},
+            )
+            in (403, 409, 422),
+        )
+        run.call(
+            "POST",
+            f"/c/{tok}/consent",
+            expect=200,
+            json={"purpose": "assessment", "granted": True, "notice_version": "1.0.0"},
+        )
+        run.call(
+            "POST",
+            f"/c/{tok}/submission",
+            expect=201,
+            json={
+                "repo_url": args.repo,
+                "writeup_md": c["writeup"],
+                "followup_answers": {f["id"]: c["answer"] for f in portal["followups"]},
+                "confirms_decisions_and_ai_usage": True,
+            },
+        )
+    run.check("both candidates submitted", True, args.repo)
+
+    # 4. worker: snapshot → static evidence → proposals
+    started = time.monotonic()
+    invs = wait_for_proposals(run, rid, args.timeout)
+    states = [i["evaluation"]["status"] for i in invs]
+    run.check(
+        "worker proposed both evaluations",
+        states == ["proposed", "proposed"],
+        f"{states} in {time.monotonic() - started:.0f}s",
+    )
+    evals = [i["evaluation"]["id"] for i in invs]
+    for name, eid in zip(("A", "B"), evals, strict=True):
+        ev = run.call("GET", f"/evaluations/{eid}", "admin")
+        versions = {
+            k: ev["versions"].get(k) for k in ("framework", "role_config", "assignment", "rubric", "pipeline")
+        }
+        calls = ev.get("llm_calls") or []
+        run.check(
+            f"evaluation {name} records framework, config, assignment, rubric and pipeline versions",
+            all(versions.values()),
+            json.dumps(versions),
+        )
+        run.check(
+            f"evaluation {name}: every LLM call records provider, model and prompt version",
+            bool(calls) and all(c.get("provider") and c.get("model") and c.get("prompt") for c in calls),
+            f"{len(calls)} calls",
+        )
+        evidence = run.call("GET", f"/evaluations/{eid}/evidence", "admin")
+        run.check(
+            f"evaluation {name}: static evidence extracted",
+            len(evidence) > 5,
+            f"{len(evidence)} items, sources: {sorted({e['source'] for e in evidence})}",
+        )
+        flags = sorted({f["kind"] for f in ev.get("flags") or []})
+        run.check(f"evaluation {name}: flags listed for the reviewer", True, ", ".join(flags) or "none")
+
+    # 5. human review
+    queue = run.call("GET", f"/review/queue?org_id={org_id}", "reviewer")
+    queued = [q["evaluation_id"] for q in queue]
+    names = [c["display_name"] for c in CANDIDATES]
+    run.check(
+        "review queue lists both, no names",
+        set(evals) <= set(queued) and not any(n in json.dumps(queue) for n in names),
+    )
+    a, b = evals
+    bench = run.call("GET", f"/review/{a}", "reviewer")
+    run.check(
+        "workbench is anonymous before approval",
+        bench["identity"] is None and names[0] not in json.dumps(bench),
+    )
+    note = run.call(
+        "POST",
+        f"/evaluations/{a}/live-notes",
+        "reviewer",
+        expect=201,
+        json={
+            "segment": "explain",
+            "question": "Where is the double-booking guarantee enforced?",
+            "answer_summary": "Walked through the unique constraint and the row lock; showed the migration.",
+            "dimension_tags": ["technical_judgment"],
+            "observed_level": 4,
+        },
+    )
+    run.check(
+        "live note becomes citable evidence", note["evidence_ref"].startswith("E"), note["evidence_ref"]
+    )
+    scored = [d for d in bench["dimensions"] if d["proposed_status"] == "scored"]
+    target = scored[0] if scored else bench["dimensions"][0]
+    dim = target["dimension"]
+    new_level = 2 if target.get("proposed_level") != 2 else 3
+    run.check(
+        "override without a reason is refused",
+        run.status(
+            "POST",
+            f"/evaluations/{a}/dimensions/{dim}/decision",
+            "reviewer",
+            json={"action": "override", "level": new_level},
+        )
+        == 422,
+    )
+    run.call(
+        "POST",
+        f"/evaluations/{a}/dimensions/{dim}/decision",
+        "reviewer",
+        json={
+            "action": "override",
+            "level": new_level,
+            "add_evidence": [note["evidence_ref"]],
+            "reason": "Live session answer changed my read of this dimension.",
+        },
+    )
+    run.check(
+        "approval refused while dimensions are pending",
+        run.status("POST", f"/evaluations/{a}/approve", "reviewer") == 409,
+    )
+    for eid, skip in ((a, dim), (b, None)):
+        for d in DIMENSIONS:
+            if d != skip:
+                run.call(
+                    "POST",
+                    f"/evaluations/{eid}/dimensions/{d}/decision",
+                    "reviewer",
+                    json={"action": "approve"},
+                )
+        approved = run.call("POST", f"/evaluations/{eid}/approve", "reviewer")
+        run.check(
+            f"approval reveals identity ({approved['identity']['name']})",
+            approved["status"] == "approved" and approved["identity"] is not None,
+        )
+    run.check("reviewer cannot release", run.status("POST", f"/evaluations/{a}/release", "reviewer") == 403)
+    for eid in evals:
+        run.call("POST", f"/evaluations/{eid}/release", "admin")
+    run.check("admin released both reports", True)
+
+    # 6. reports
+    rep = run.call("GET", f"/reports/{a}", "admin")
+    prof = {p["dimension"]: p for p in rep["profile"]}
+    run.check(
+        "report: six-dimension profile, index and versions",
+        list(prof) == list(DIMENSIONS) and rep["versions"]["rubric"] and rep["versions"]["models"],
+        f"index {rep['index']}, rubric {rep['versions']['rubric']}, models {rep['versions']['models']}",
+    )
+    run.check(
+        "report: override reason shown on the dimension",
+        prof[dim]["level"] == new_level and prof[dim]["review_reasons"],
+    )
+    run.check(
+        "report: verify-live list and limitations present",
+        bool(rep["verify_live"]) and bool(rep["limitations"]),
+        f"{len(rep['verify_live'])} to verify live",
+    )
+    cmp_ = run.call("GET", f"/roles/{rid}/compare?evaluation_ids={b},{a}", "admin")
+    run.check(
+        "compare keeps the picked order (B, A), never sorted",
+        [c["evaluation_id"] for c in cmp_["columns"]] == [b, a],
+    )
+    mine = run.call("GET", f"/c/{tokens[0]}/report")
+    run.check(
+        "candidate report has no flags, overrides or reviewer details",
+        not {"flags", "overrides", "candidate", "live_notes"} & set(mine),
+    )
+
+    failed = [r for r in run.results if not r["ok"]]
+    out = {
+        "role_id": rid,
+        "evaluations": {"A": a, "B": b},
+        "urls": {
+            "role": f"{args.web}/roles/{rid}",
+            "review_queue": f"{args.web}/review",
+            "report_a": f"{args.web}/reports/{a}",
+            "report_b": f"{args.web}/reports/{b}",
+            "compare": f"{args.web}/roles/{rid}/compare",
+            "candidate_a_report": f"{args.web}/c/{tokens[0]}/report",
+        },
+        "results": run.results,
+    }
+    path = Path(__file__).resolve().parents[1] / "var" / "local" / "demo-e2e.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(out, indent=2, default=str))
+    print(f"\n{len(run.results) - len(failed)}/{len(run.results)} checks passed; details in {path}")
+    for k, v in out["urls"].items():
+        print(f"  {k}: {v}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

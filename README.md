@@ -45,6 +45,33 @@ infra/docker-compose.yml              Postgres, Redis, MinIO for local dev
 Published content is frozen: `sync_content` refuses to overwrite a published version
 whose content changed. Publish a new version file instead.
 
+## Run the demo locally (one command)
+
+Requires Python 3.12, Node 22+ and Docker (no `docker compose` needed).
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'   # once
+scripts/run_local.sh up          # Postgres + Redis containers, migrations, content, seed, API, worker, web
+.venv/bin/python scripts/demo_e2e.py   # optional: full flow with two internal sample candidates
+scripts/run_local.sh status | down | reset
+```
+
+Web: <http://localhost:3300/login> (sign in as `admin@example.com` or `reviewer@example.com`).
+API: <http://localhost:8300/docs>. Logs and PIDs are in `var/local/`. The ports avoid
+3000/8000/5432/6379; override with `RENEWZ_LOCAL_API_PORT`, `RENEWZ_LOCAL_WEB_PORT`,
+`RENEWZ_LOCAL_PG_PORT`, `RENEWZ_LOCAL_REDIS_PORT`.
+
+The mock LLM is the default. To try real providers locally, put
+`RENEWZ_LLM_PROVIDERS=["anthropic","openai"]` and the two `RENEWZ_*_API_KEY` values in a
+`.env` file (gitignored) and rerun `up` after `down`. `RENEWZ_GITHUB_TOKEN` there raises
+GitHub's 60-requests-an-hour anonymous limit.
+
+`demo_e2e.py` signs in through the local-only magic-link shortcut, creates a role from a
+JD, edits the AI draft, picks FSE-1, invites and submits two sample candidates, waits for
+the worker, reviews (live note, override with reason), approves, releases, and checks the
+report, compare and candidate views. It prints PASS/FAIL per check, writes
+`var/local/demo-e2e.json` and leaves the data in place to browse.
+
 ## Local development
 
 Requires Python 3.12 and Docker.
@@ -192,5 +219,5 @@ The token is in the URL fragment (`/login#token=…`), so it never reaches a ser
 Weeks 2–5 are done: scaffold and CI; JD → framework → assignment → invitation → candidate
 portal; snapshot, static evidence, multi-provider dimension proposals; human review with
 overrides and live notes, release, capability report, compare and the candidate's report.
-Next (week 6): staging deployment, internal sample submissions for calibration against real
-providers, and the full E2E run recorded in the `demo-runbook`.
+Week 6 runs locally (`scripts/run_local.sh`, `scripts/demo_e2e.py`); the Railway staging
+deployment above is ready but paused, and real-provider calibration is still to do.
