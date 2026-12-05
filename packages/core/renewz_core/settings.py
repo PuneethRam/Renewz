@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -62,6 +62,16 @@ class Settings(BaseSettings):
     snapshot_max_bytes: int = 50 * 1024 * 1024
     snapshot_max_files: int = 5000
     snapshot_timeout_s: int = 60
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, url: str) -> str:
+        # Hosts such as Railway hand out postgres:// or postgresql:// URLs; SQLAlchemy would
+        # pick psycopg2 for those, which is not installed.
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix) :]
+        return url
 
     @property
     def is_dev(self) -> bool:

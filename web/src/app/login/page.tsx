@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, session } from "@/lib/api";
 import { ErrorBox } from "@/lib/ui";
 
@@ -10,6 +10,19 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  // Operator sign-in links (scripts/login_link.py) carry the token in the fragment.
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("token");
+    if (!token) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    api<{ session_token: string }>("/auth/session", { method: "POST", body: { token }, auth: false })
+      .then((s) => {
+        session.set(s.session_token);
+        router.replace("/");
+      })
+      .catch(setError);
+  }, [router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

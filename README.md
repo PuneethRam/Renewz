@@ -151,6 +151,42 @@ RENEWZ_TEST_DATABASE_URL=postgresql+psycopg://renewz:renewz@localhost:5432/renew
 schema. Without it, database tests are skipped. Tests use the mock LLM provider and fake
 GitHub / provider clients only; CI never calls a real provider or GitHub.
 
+## Staging on Railway (week 6)
+
+One Railway project, five services, all on Railway's free `*.up.railway.app` URLs:
+
+| Service | Source | Config file |
+|---|---|---|
+| `api` | repo root, `Dockerfile` | `/infra/railway/api.json` — pre-deploy runs `alembic upgrade head` and `sync_content.py`; health check `/health` |
+| `worker` | repo root, same image | `/infra/railway/worker.json` — starts `arq renewz_worker.main.WorkerSettings`; no public URL |
+| `web` | root directory `web`, `web/Dockerfile` | `/infra/railway/web.json` |
+| Postgres, Redis | Railway database templates | — |
+
+Snapshots and raw LLM responses go to a Railway bucket (S3-compatible) with
+`RENEWZ_BLOB_BACKEND=s3`; API and worker must share it, so the `local` backend is not
+used in staging.
+
+Variables (names only; values live in Railway, never in the repo or comments):
+
+- `api` and `worker`: `RENEWZ_ENV=staging`, `RENEWZ_DATABASE_URL=${{Postgres.DATABASE_URL}}`,
+  `RENEWZ_REDIS_URL=${{Redis.REDIS_URL}}`, `RENEWZ_SESSION_SECRET` (random, 32+ bytes),
+  `RENEWZ_WEB_BASE_URL` (the web URL), `RENEWZ_LLM_PROVIDERS=["anthropic","openai"]`,
+  `RENEWZ_ANTHROPIC_API_KEY`, `RENEWZ_OPENAI_API_KEY` (set by the founder),
+  `RENEWZ_GITHUB_TOKEN` (optional, raises the GitHub rate limit), `RENEWZ_BLOB_BACKEND=s3`,
+  `RENEWZ_S3_ENDPOINT_URL`, `RENEWZ_S3_BUCKET`, `RENEWZ_S3_ACCESS_KEY_ID`,
+  `RENEWZ_S3_SECRET_ACCESS_KEY`. Railway's `postgresql://` URL is accepted as is.
+- `web`: `NEXT_PUBLIC_API_URL` (the api URL). It is baked in at build time, so changing it
+  needs a redeploy.
+
+Staging has no email delivery yet. To sign in, an operator with access to the `api` service
+mints a 15-minute link; it also creates the org, user and membership if they are missing:
+
+```sh
+railway ssh --service api -- python scripts/login_link.py --email you@company.com --role employer_admin
+```
+
+The token is in the URL fragment (`/login#token=…`), so it never reaches a server log.
+
 ## Status
 
 Weeks 2–5 are done: scaffold and CI; JD → framework → assignment → invitation → candidate
