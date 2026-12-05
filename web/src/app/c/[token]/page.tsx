@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 import { ApiError, api, type PortalView } from "@/lib/api";
 import { Markdown } from "@/lib/markdown";
@@ -77,6 +78,11 @@ export default function CandidatePortal({ params }: { params: Promise<{ token: s
         <div className="notice">
           Submitted {view.submitted_at && new Date(view.submitted_at).toLocaleString()}. A human reviewer checks every
           AI-proposed score before the employer sees a report.
+        </div>
+      )}
+      {view.report_released && view.status === "submitted" && (
+        <div className="panel">
+          Your capability report is ready. <Link href={`${base}/report`}>Read your report →</Link>
         </div>
       )}
 

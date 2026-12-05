@@ -7,9 +7,11 @@ content immutability rule.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from renewz_core import models as m
@@ -52,20 +54,23 @@ Return only JSON matching the schema: responsibilities, weights, subfocus, ratio
 
 
 def ensure_prompt_version(session: Session, prompt: PromptRef, output_schema: dict[str, Any]) -> None:
-    row = session.scalar(
-        select(m.PromptVersion).where(
+    # ON CONFLICT: two workers can register the same prompt at once on a fresh database.
+    session.execute(
+        insert(m.PromptVersion)
+        .values(
+            id=uuid.uuid4(),
+            name=prompt.name,
+            version=prompt.version,
+            template=prompt.template,
+            output_schema=output_schema,
+            sha256=prompt.sha256,
+        )
+        .on_conflict_do_nothing(index_elements=["name", "version"])
+    )
+    stored = session.scalar(
+        select(m.PromptVersion.sha256).where(
             m.PromptVersion.name == prompt.name, m.PromptVersion.version == prompt.version
         )
     )
-    if row is None:
-        session.add(
-            m.PromptVersion(
-                name=prompt.name,
-                version=prompt.version,
-                template=prompt.template,
-                output_schema=output_schema,
-                sha256=prompt.sha256,
-            )
-        )
-    elif row.sha256 != prompt.sha256:
+    if stored != prompt.sha256:
         raise PublishedPromptChanged(f"{prompt.name}@{prompt.version} is published and its template changed")

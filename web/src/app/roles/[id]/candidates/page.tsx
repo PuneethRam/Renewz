@@ -53,6 +53,7 @@ export default function Candidates({ params }: { params: Promise<{ id: string }>
         <div className="row">
           <Link href={`/roles/${id}`}>← Framework</Link>
           <Link href={`/roles/${id}/assignment`}>← Assignment</Link>
+          <Link href={`/roles/${id}/compare`}>Compare →</Link>
         </div>
       </div>
       {canInvite && (
@@ -112,6 +113,18 @@ export default function Candidates({ params }: { params: Promise<{ id: string }>
                   {r.evaluation ? (
                     <>
                       <span className="badge">{r.evaluation.status}</span>
+                      {["proposed", "in_review"].includes(r.evaluation.status) && (
+                        <>
+                          {" "}
+                          <Link href={`/review/${r.evaluation.id}`}>Review</Link>
+                        </>
+                      )}
+                      {["approved", "released"].includes(r.evaluation.status) && (
+                        <>
+                          {" "}
+                          <Link href={`/reports/${r.evaluation.id}`}>Report</Link>
+                        </>
+                      )}
                       {r.evaluation.status_detail && (
                         <>
                           <br />

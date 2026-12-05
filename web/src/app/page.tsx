@@ -28,6 +28,11 @@ export default function Home() {
           </p>
         </div>
         <div className="row">
+          {org.role !== "employer_viewer" && (
+            <Link href="/review">
+              <button>Review queue</button>
+            </Link>
+          )}
           {org.role === "employer_admin" && (
             <Link href="/roles/new">
               <button className="primary">New role from JD</button>
@@ -55,6 +60,7 @@ export default function Home() {
             <Link href={`/roles/${r.id}`}>Framework</Link>
             <Link href={`/roles/${r.id}/assignment`}>Assignment</Link>
             <Link href={`/roles/${r.id}/candidates`}>Candidates</Link>
+            <Link href={`/roles/${r.id}/compare`}>Compare</Link>
           </div>
         </div>
       ))}

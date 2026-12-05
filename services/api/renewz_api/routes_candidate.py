@@ -5,7 +5,10 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from renewz_api.deps import Db, Queue
+from renewz_core import audit, reports
 from renewz_core import candidates as svc
+from renewz_core import evaluations as evs
+from renewz_core.errors import NotFound
 
 router = APIRouter(prefix="/c/{token}", tags=["candidate"])
 
@@ -40,3 +43,24 @@ def withdraw(token: str, db: Db) -> dict:
     svc.withdraw(db, inv)
     db.commit()
     return {"status": inv.status}
+
+
+@router.get("/report")
+def report(token: str, db: Db) -> dict:
+    """The candidate's own released report (fairness §8 default: candidates see their report)."""
+    inv = svc.resolve(db, token)
+    sub = svc.submission_of(db, inv)
+    ev = evs.for_submission(db, sub.id) if sub else None
+    if ev is None or ev.status != "released" or inv.status == "withdrawn":
+        raise NotFound("no released report for this invitation")
+    out = reports.build(db, ev, for_candidate=True)
+    audit.record(
+        db,
+        action="report.viewed",
+        entity="evaluation",
+        entity_id=ev.id,
+        org_id=evs.org_id_of(db, ev),
+        actor_kind="candidate",
+    )
+    db.commit()
+    return out

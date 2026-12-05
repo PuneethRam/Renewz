@@ -113,6 +113,32 @@ outputs), then `gpt-5` (JSON mode); override per purpose with `RENEWZ_ANTHROPIC_
 `RENEWZ_OPENAI_MODELS`. A model or prompt change needs the calibration fixtures rerun before
 release. The worker re-enqueues `queued` evaluations on startup and every minute.
 
+## Human review, release and reports (week 5)
+
+| Step | API | Who |
+|---|---|---|
+| Review queue (oldest first, anonymous, no scores) | `GET /review/queue?org_id=` | reviewer, employer admin |
+| Workbench: proposals, evidence, live notes, override log, live-session guide | `GET /review/{evaluation_id}` | reviewer, employer admin |
+| Approve a proposal, or override level / status / confidence / citations with a reason | `POST /evaluations/{id}/dimensions/{dim}/decision` | reviewer, employer admin |
+| Live-verification note (becomes a citable `live_verification` evidence item; can raise `submission_live_contradiction`) | `POST /evaluations/{id}/live-notes` | reviewer, employer admin |
+| Approve the evaluation: every dimension decided → scoring locks, final index, identity revealed | `POST /evaluations/{id}/approve` | reviewer, employer admin |
+| Release | `POST /evaluations/{id}/release` | employer admin |
+| Capability report (preview when approved, all members once released) | `GET /reports/{evaluation_id}` | see left |
+| Released reports for a role, in submission order | `GET /roles/{id}/released` | org members |
+| Compare 2–6 released profiles in the order given (never sorted) | `GET /roles/{id}/compare?evaluation_ids=a,b` | org members |
+| Candidate's own released report (no flags, notes or reviewer IDs) | `GET /c/{token}/report` | candidate |
+
+Rules: the first decision moves `proposed → in_review`, after which reruns are refused.
+Every changed field in an override is an append-only `review_override` row carrying the
+reason. An overridden dimension can't be "approved" back to the proposal (that would
+undo logged changes without a record). `high` confidence is reviewer-only and needs 3+
+cited items from 2+ source types including `tests` or `live_verification`. A withdrawn
+candidate can't be reviewed or released. Strengths are scored dimensions at level 4+,
+development areas at level 2 or below; every report lists anything not at `high`
+confidence under "verify live".
+
+Pages: `/review`, `/review/[id]`, `/reports/[id]`, `/roles/[id]/compare`, `/c/[token]/report`.
+
 ## Checks
 
 ```sh
@@ -127,7 +153,8 @@ GitHub / provider clients only; CI never calls a real provider or GitHub.
 
 ## Status
 
-Weeks 2–4 are done: scaffold and CI; JD → framework → assignment → invitation → candidate
-portal; snapshot, static evidence, multi-provider dimension proposals. Next (week 5):
-reviewer workbench with overrides, release, capability report and compare pages, and
-internal sample submissions for calibration.
+Weeks 2–5 are done: scaffold and CI; JD → framework → assignment → invitation → candidate
+portal; snapshot, static evidence, multi-provider dimension proposals; human review with
+overrides and live notes, release, capability report, compare and the candidate's report.
+Next (week 6): staging deployment, internal sample submissions for calibration against real
+providers, and the full E2E run recorded in the `demo-runbook`.

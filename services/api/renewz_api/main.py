@@ -6,13 +6,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from renewz_api import routes_auth, routes_candidate, routes_evaluations, routes_roles
+from renewz_api import routes_auth, routes_candidate, routes_evaluations, routes_review, routes_roles
 from renewz_core import PIPELINE_VERSION
 from renewz_core.content import Assignment, Framework, load_assignments, load_framework
 from renewz_core.errors import DomainError
 from renewz_core.settings import get_settings
 
-app = FastAPI(title="Renewz API", version="0.3.0")
+app = FastAPI(title="Renewz API", version="0.4.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[get_settings().web_base_url.rstrip("/")],
@@ -23,6 +23,7 @@ app.include_router(routes_auth.router)
 app.include_router(routes_roles.router)
 app.include_router(routes_candidate.router)
 app.include_router(routes_evaluations.router)
+app.include_router(routes_review.router)
 
 
 @app.exception_handler(DomainError)

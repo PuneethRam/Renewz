@@ -149,4 +149,140 @@ export type PortalView = {
   notice: { version: string; body_md: string };
   consents: Partial<Record<"assessment" | "retention", boolean>>;
   submitted_at: string | null;
+  report_released: boolean;
+};
+
+// ---- week 5: review, reports, compare
+
+export type Confidence = "low" | "medium" | "high";
+export type ScoreStatus = "scored" | "insufficient_evidence";
+export type Segment = "explain" | "change" | "debug" | "defend";
+export const SEGMENTS: Segment[] = ["explain", "change", "debug", "defend"];
+
+export type EvidenceItem = {
+  id: string;
+  ref: string;
+  source: string;
+  pointer: string;
+  excerpt: string;
+  features: Record<string, unknown>;
+};
+
+export type DimensionReview = {
+  dimension: Dimension;
+  proposed_status: ScoreStatus;
+  proposed_level: number | null;
+  proposed_confidence: Confidence;
+  proposed_rationale: string;
+  limitations: string;
+  evidence: { ref: string; evidence_item_id: string; note: string; origin: "llm" | "reviewer" }[];
+  decision: "pending" | "approved" | "overridden";
+  final_level: number | null;
+  final_status: ScoreStatus | null;
+  final_confidence: Confidence | null;
+};
+
+export type Override = {
+  dimension: Dimension;
+  field: string;
+  from: string | null;
+  to: string | null;
+  reason: string;
+  at: string;
+};
+
+export type LiveNote = {
+  id: string;
+  evidence_ref: string | null;
+  segment: Segment;
+  question: string;
+  answer_summary: string;
+  evidence_pointer: string | null;
+  hints: string | null;
+  dimension_tags: Dimension[];
+  observed_level: number | null;
+};
+
+export type Workbench = {
+  id: string;
+  status: EvaluationSummary["status"];
+  status_detail: string | null;
+  versions: Record<string, string | number>;
+  flags: { kind: string; detail: string }[];
+  provisional_index: string | null;
+  index_note: string;
+  dimensions: DimensionReview[];
+  llm_calls: { id: string; provider: string; model: string; prompt: string; status: string }[];
+  evidence_items: EvidenceItem[];
+  live_notes: LiveNote[];
+  overrides: Override[];
+  verification_guide: Record<Segment, string>;
+  identity: null | { name: string; email: string; repo_url: string };
+};
+
+export type QueueRow = {
+  evaluation_id: string;
+  status: string;
+  role_id: string;
+  role_title: string;
+  assignment: string;
+  submitted_at: string;
+  flags: string[];
+  decided_dimensions: number;
+};
+
+export type ReportDimension = {
+  dimension: Dimension;
+  name: string;
+  weight: number;
+  status: ScoreStatus;
+  level: number | null;
+  level_label: string | null;
+  confidence: Confidence;
+  decision: "approved" | "overridden";
+  rationale: string;
+  limitations: string;
+  review_reasons: string[];
+  evidence: { ref: string; source: string; pointer: string; excerpt: string; note: string; added_by: string }[];
+};
+
+export type Report = {
+  evaluation_id: string;
+  status: "approved" | "released";
+  released_at: string | null;
+  approved_at: string | null;
+  role: { id: string; title: string; role_key: string };
+  assignment: { code: string; version: string; title: string };
+  versions: { framework: string; role_config: number; assignment: string; rubric: string; pipeline: string; models: string[] };
+  index: string | null;
+  index_note: string;
+  index_renormalised: boolean;
+  incomplete_evidence: boolean;
+  profile: ReportDimension[];
+  strengths: string[];
+  development_areas: string[];
+  verify_live: { dimension: Dimension; name: string; why: string }[];
+  limitations: string[];
+  // employer view only
+  candidate?: { name: string; email: string; repo_url: string } | null;
+  overrides?: Override[];
+  flags?: { kind: string; detail: string }[];
+  verification_guide?: Record<Segment, string>;
+  live_notes?: LiveNote[];
+};
+
+export type CompareResult = {
+  role_id: string;
+  dimensions: Dimension[];
+  index_note: string;
+  columns: {
+    evaluation_id: string;
+    candidate: { name: string } | null;
+    role_config: number;
+    weights: Weights;
+    index: string | null;
+    incomplete_evidence: boolean;
+    flags: string[];
+    dimensions: Record<Dimension, { status: ScoreStatus; level: number | null; confidence: Confidence }>;
+  }[];
 };

@@ -93,7 +93,7 @@ def portal_view(session: Session, inv: m.Invitation) -> dict:
     role = session.get(m.JobRole, session.get(m.RoleConfigVersion, ra.role_config_version_id).job_role_id)
     org = session.get(m.Org, role.org_id)
     notice = load_notice("assessment", NOTICE_VERSION)
-    sub = _submission(session, inv)
+    sub = submission_of(session, inv)
     return {
         "status": inv.status,
         "expires_at": inv.expires_at,
@@ -110,10 +110,18 @@ def portal_view(session: Session, inv: m.Invitation) -> dict:
         "notice": {"version": notice.version, "body_md": notice.body_md},
         "consents": _consents(session, inv),
         "submitted_at": sub.submitted_at if sub else None,
+        "report_released": _report_released(session, sub),
     }
 
 
-def _submission(session: Session, inv: m.Invitation) -> m.Submission | None:
+def _report_released(session: Session, sub: m.Submission | None) -> bool:
+    if sub is None:
+        return False
+    ev = evaluations.for_submission(session, sub.id)
+    return ev is not None and ev.status == "released"
+
+
+def submission_of(session: Session, inv: m.Invitation) -> m.Submission | None:
     return session.scalar(select(m.Submission).where(m.Submission.invitation_id == inv.id))
 
 

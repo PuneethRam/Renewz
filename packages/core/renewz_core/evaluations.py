@@ -1,7 +1,7 @@
 """Evaluation records: created on submission, advanced by the worker, read by employers and reviewers.
 
-Status flow: queued → extracting → scoring → proposed (→ in_review → approved → released,
-week 5). `failed` carries a `status_detail`. Every version the framework §7 data
+Status flow: queued → extracting → scoring → proposed, then human review in `review`
+(→ in_review → approved → released). `failed` carries a `status_detail`. Every version the framework §7 data
 contract needs is copied onto the row when it is created, so later content or prompt
 releases never change what an existing evaluation was assessed against.
 
