@@ -1,0 +1,51 @@
+id: readiness
+version: 1.0.0
+framework_version: 2.0.0
+title: 30/60/90-day check-in
+purpose: >-
+  The hiring manager rates the hire on the same two behaviours the assessment scored, Ownership and
+  Learning, from what they have seen at work. About 3 minutes. Over time this shows whether the
+  assessment's scores predict who works out. The check-in is never shown to the candidate, never sent
+  to an AI model and never changes the released report.
+checkpoints: [30, 60, 90]
+opens_days_before: 7
+instructions:
+  - Rate what you have seen this person do at work, not what you expect from them.
+  - Give one concrete example for each rating. A real piece of work beats a general impression.
+  - If you have not seen enough yet, choose "Not seen enough yet". That is a useful answer.
+  - Do not rate personality, age, background, or how many hours they work.
+never_ask:
+  - hours worked, availability, or working late or at weekends
+  - how quickly they reply to messages
+  - personality, attitude labels, age or generation
+example_min_chars: 20
+example_banned_terms:
+  - hours
+  - overtime
+  - weekend
+  - late night
+  - late-night
+  - stayed late
+  - always online
+  - always available
+  - replies fast
+  - replies quickly
+questions:
+  - key: ownership
+    name: Ownership
+    question: Do they treat the outcome as theirs, not just the ticket?
+    anchors:
+      1: Does only what was literally asked. Gaps are ignored or silently guessed, and problems surface late or from someone else.
+      2: Sometimes raises an assumption or a risk, but usually needs prompting to make a decision or to check their own work.
+      3: States assumptions and asks the right question when something is unclear. Makes sensible cuts with reasons, checks their own work, and flags obvious risks early.
+      4: Everything at 3, plus makes deliberate priority calls tied to users or data, and finds non-obvious risks without being asked.
+      5: Everything at 4, plus regularly takes one well-judged step past the brief that clearly helps users or the team, and tells the right people about time-sensitive problems early.
+  - key: learning
+    name: Learning
+    question: Do they get better from feedback, and apply a lesson beyond where it was pointed out?
+    anchors:
+      1: Feedback is ignored or only the exact line is patched. The same kind of mistake comes back.
+      2: Acts on feedback, but often fixes the symptom. Can say what changed, but not what they learned.
+      3: Acts on feedback properly and explains what changed and why. Disagrees with reasons when they think the feedback is wrong.
+      4: Everything at 3, plus fixes causes rather than symptoms, and changes approach when results surprise them.
+      5: Everything at 4, plus applies lessons elsewhere without being asked, and the same kind of feedback rarely has to be given twice.

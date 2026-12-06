@@ -15,7 +15,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from renewz_core import DIMENSIONS, SCORED_DIMENSIONS, review
+from renewz_core import DIMENSIONS, SCORED_DIMENSIONS, feedback_copy, review
 from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.errors import Conflict, Invalid, NotFound
@@ -156,6 +156,7 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
         report.pop("flags")
         report.pop("verification_guide")
         report.pop("live_notes")
+        report["feedback_copy"] = feedback_copy.candidate_copy(session, ev, report["readiness"])
         # A cited live note is an interviewer note too: say it was cited, not what it says.
         for p in report["readiness"] + report["profile"]:
             for e in p["evidence"]:

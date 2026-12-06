@@ -20,6 +20,7 @@ import {
 } from "@/lib/api";
 import { LevelBar } from "@/lib/report";
 import { ErrorBox, useMe } from "@/lib/ui";
+import { CandidateFeedbackPanel } from "./candidate-feedback";
 import { LiveSessionPanel } from "./live-session";
 
 const REVIEWABLE = ["proposed", "in_review"];
@@ -80,7 +81,12 @@ export default function ReviewWorkbench({ params }: { params: Promise<{ id: stri
             {wb.identity.repo_url}
           </a>
           {wb.status === "approved" && isAdmin && (
-            <button className="primary" style={{ marginLeft: 12 }} onClick={() => act(() => api(`/evaluations/${wb.id}/release`, { method: "POST" }))}>
+            <button
+              className="primary"
+              style={{ marginLeft: 12 }}
+              disabled={!!wb.candidate_feedback && !wb.candidate_feedback.items}
+              title={wb.candidate_feedback && !wb.candidate_feedback.items ? "Write the feedback for the candidate first" : undefined}
+              onClick={() => act(() => api(`/evaluations/${wb.id}/release`, { method: "POST" }))}>
               Release report
             </button>
           )}
@@ -162,6 +168,14 @@ export default function ReviewWorkbench({ params }: { params: Promise<{ id: stri
               onNotes={(body) => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/notes`, { method: "POST", body }))}
               onRedraft={() => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/draft-scores`, { method: "POST" }))}
               onLock={(body) => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/lock`, { method: "POST", body }))}
+            />
+          )}
+
+          {wb.candidate_feedback && (
+            <CandidateFeedbackPanel
+              key={wb.candidate_feedback.updated_at ?? "new"}
+              cf={wb.candidate_feedback}
+              onSave={(body) => act(() => api<Workbench>(`/evaluations/${wb.id}/candidate-feedback`, { method: "PUT", body }))}
             />
           )}
 

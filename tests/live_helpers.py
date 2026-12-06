@@ -65,6 +65,28 @@ def run_live_session(client, world, ev, **notes) -> dict:
     return r.json()
 
 
+FEEDBACK_COPY = {
+    "items": {
+        "ownership": {
+            "did_well": "You ranked by distinct customers and said why, then checked export by hand.",
+            "work_on": "Say who the tool is for before you build, so every cut follows from it.",
+        },
+        "learning": {
+            "did_well": "You fixed plan names at the cause and re-ran the counts on the new file.",
+            "work_on": "When you disagree with a review comment, show the data that convinced you.",
+        },
+    }
+}
+
+
+def write_candidate_feedback(client, world, ev, body: dict | None = None) -> dict:
+    r = client.put(
+        f"/evaluations/{ev.id}/candidate-feedback", headers=h(world, "reviewer"), json=body or FEEDBACK_COPY
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 def lock_live(client, world, ev, **changes) -> dict:
     r = client.post(f"/evaluations/{ev.id}/live-session/lock", headers=h(world, "reviewer"), json=changes)
     assert r.status_code == 200, r.text

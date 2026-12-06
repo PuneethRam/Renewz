@@ -5,6 +5,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import { api, type Report } from "@/lib/api";
 import { ReportBody } from "@/lib/report";
 import { ErrorBox, useMe } from "@/lib/ui";
+import { AfterHirePanel } from "./after-hire";
 
 export default function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -59,6 +60,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         </div>
       )}
       <ReportBody report={report} audience="employer" />
+      {report.status === "released" && <AfterHirePanel evaluationId={report.evaluation_id} isAdmin={isAdmin} />}
       {report.flags && report.flags.length > 0 && (
         <div className="panel">
           <h3>Flags raised</h3>

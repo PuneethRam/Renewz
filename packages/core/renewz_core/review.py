@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from renewz_core import SCORED_DIMENSIONS, audit, evaluations, feedback, live_session
+from renewz_core import SCORED_DIMENSIONS, audit, evaluations, feedback, feedback_copy, live_session
 from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.errors import Conflict, Invalid, NotFound
@@ -399,6 +399,9 @@ def release(session: Session, ev: m.Evaluation, *, actor_id: uuid.UUID, now: dat
         raise Conflict(f"evaluation is {ev.status}; only approved evaluations can be released")
     if _invitation(session, ev).status == "withdrawn":
         raise Conflict("the candidate withdrew; the report cannot be released")
+    blocker = feedback_copy.release_blocker(session, ev)
+    if blocker:
+        raise Conflict(blocker)
     ev.status, ev.released_at = "released", now or datetime.now(UTC)
     session.flush()
     audit.record(
@@ -524,6 +527,7 @@ def workbench_view(session: Session, ev: m.Evaluation) -> dict:
         "live_notes": live_notes_view(session, ev),
         "feedback": feedback.reviewer_view(session, ev),
         "live_session": live_session.reviewer_view(session, ev),
+        "candidate_feedback": feedback_copy.reviewer_view(session, ev),
         "overrides": overrides_view(session, ev),
         "verification_guide": asg.verification,
         "review": None

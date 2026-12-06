@@ -38,6 +38,7 @@ services/worker/renewz_worker/        arq worker: GitHub snapshot, safe tar extr
 web/                                  Next.js employer pages and candidate portal (/c/[token])
 content/notices/<purpose>/<ver>.md    candidate consent notice (versioned)
 content/live_kits/<id>/<ver>.yaml     live-session script, Step 2 row sentences, next-month file (checksummed)
+content/checkins/<id>/<ver>.yaml      30/60/90-day check-in form: workplace anchors for Ownership and Learning
 migrations/                           Alembic (includes append-only triggers)
 scripts/                              no_exec_guard.py, sync_content.py
 infra/docker-compose.yml              Postgres, Redis, MinIO for local dev
@@ -75,8 +76,9 @@ GitHub's 60-requests-an-hour anonymous limit.
 `demo_e2e.py` signs in through the local-only magic-link shortcut, creates a role from a
 JD, edits the AI draft, picks TWF-2, invites and submits two sample candidates, waits for
 the worker, runs the feedback round and the live session for candidate A, reviews (override
-with reason, the ±1 rule), approves, releases, and checks the
-report, compare and candidate views. It prints PASS/FAIL per check, writes
+with reason, the ±1 rule), writes the candidate's feedback, approves, releases, checks the
+report, compare and candidate views (including the feedback copy), then marks candidate A
+hired 40 days ago and records the day-30 check-in. It prints PASS/FAIL per check, writes
 `var/local/demo-e2e.json` and leaves the data in place to browse.
 
 ## Local development
@@ -190,6 +192,20 @@ each final score needs live-session evidence. The order is fixed (pilot kit v0.6
 
 Ad-hoc `live-notes` are refused for framework 2.0.0. Approval waits for an open feedback reply
 and for an unlocked live session. Nothing is recorded: only notes are stored.
+
+## The candidate's feedback copy and the 30/60/90-day check-in
+
+| Step | API | Who |
+|---|---|---|
+| Write the candidate's feedback: one "did well" and one "work on next" per readiness behaviour (no AI draft, no evidence labels). Editable until release; **release is refused without it** for framework 2.0.0 | `PUT /evaluations/{id}/candidate-feedback` | reviewer, employer admin |
+| Candidate's copy: the reviewer's notes, what the next level looks like (written-work anchor) and their feedback round | `GET /c/{token}/report` → `feedback_copy` | candidate |
+| Mark a released candidate as hired, with a start date (pins the check-in form) | `POST /evaluations/{id}/hire` | employer admin |
+| Day 30 / 60 / 90 check-in: Ownership and Learning 1–5 or "not seen enough yet", one example each, or "no longer in the role" | `GET /evaluations/{id}/outcome`, `POST /evaluations/{id}/checkins/{day}` | admin records; admin and viewer read |
+| Assessed readiness next to the check-ins, per hire, no names, ordered by start date | `GET /orgs/{org_id}/outcomes` | employer admin |
+
+Check-ins open 7 days before they are due, are append-only (`outcome_checkin` trigger), refuse
+examples about hours, weekends or reply speed, and close after "no longer in the role". They are
+never shown to the candidate or reviewers, never sent to a model and never change the report.
 
 ## Checks
 

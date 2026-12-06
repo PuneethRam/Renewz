@@ -221,6 +221,68 @@ export type ReviewerFeedback = {
   comments?: FeedbackComment[];
 };
 
+// ---- startup readiness step 4: the candidate's own feedback copy and the 30/60/90-day check-in
+
+export type FeedbackCopyItem = { did_well: string; work_on: string };
+export type FeedbackCopyItems = Record<ReadinessDimension, FeedbackCopyItem>;
+
+export type ReviewerFeedbackCopy = {
+  items: FeedbackCopyItems | null;
+  updated_at: string | null;
+  editable: boolean;
+  required_for_release: boolean;
+};
+
+export type FeedbackCopy = {
+  note: string;
+  readiness: {
+    dimension: ReadinessDimension;
+    name: string;
+    status: ScoreStatus;
+    level: number | null;
+    level_label: string | null;
+    did_well: string | null;
+    work_on: string | null;
+    next_level: { level: number; label: string; looks_like: string } | null;
+  }[];
+  feedback_round: {
+    comments: { ordinal: number; label: string; body_md: string; reply_md: string | null }[];
+    learning_note: LearningNote | null;
+  } | null;
+};
+
+export type CheckinRating = { level: number | null; example: string };
+export type Checkin = {
+  recorded_at: string;
+  still_in_role: boolean;
+  ownership: CheckinRating;
+  learning: CheckinRating;
+};
+export type CheckinForm = {
+  id: string;
+  version: string;
+  title: string;
+  purpose: string;
+  instructions: string[];
+  never_ask: string[];
+  example_min_chars: number;
+  questions: { key: ReadinessDimension; name: string; question: string; anchors: Record<string, string> }[];
+};
+export type Outcome = {
+  form: CheckinForm;
+  can_mark_hired: boolean;
+  hire: { started_on: string; recorded_at: string } | null;
+  checkpoints: {
+    day: number;
+    due_on: string;
+    opens_on: string;
+    status: "upcoming" | "open" | "recorded" | "closed";
+    overdue: boolean;
+    checkin: Checkin | null;
+  }[];
+  assessed: Partial<Record<ReadinessDimension, number | null>>;
+};
+
 // ---- week 5: review, reports, compare
 
 export type Confidence = "low" | "medium" | "high";
@@ -378,6 +440,7 @@ export type Workbench = {
   live_notes: LiveNote[];
   feedback: ReviewerFeedback;
   live_session: ReviewerLiveSession;
+  candidate_feedback: ReviewerFeedbackCopy | null;
   overrides: Override[];
   verification_guide: Record<Segment, string>;
   identity: null | { name: string; email: string; repo_url: string };
@@ -428,6 +491,8 @@ export type Report = {
   development_areas: string[];
   verify_live: { dimension: ScoredDimension; name: string; why: string }[];
   limitations: string[];
+  // candidate view only
+  feedback_copy?: FeedbackCopy | null;
   // employer view only
   candidate?: { name: string; email: string; repo_url: string } | null;
   overrides?: Override[];

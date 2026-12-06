@@ -7,7 +7,7 @@ no ranking/percentile column, and no Dimension 7 value in the dimension enum.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -15,6 +15,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -513,6 +514,61 @@ class LiveSession(_Row, Base):
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class CandidateFeedback(_Row, Base):
+    """The reviewer's personal feedback for the candidate's own copy of their results.
+
+    One "did well" and one "work on next" per readiness dimension, written by a person (no AI draft).
+    Editable until the report is released; the candidate sees it with their released report.
+    """
+
+    __tablename__ = "candidate_feedback"
+    evaluation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("evaluation.id"), unique=True
+    )
+    items: Mapped[dict] = mapped_column(JSONB)
+    written_by: Mapped[uuid.UUID] = _fk("app_user.id", index=False)
+
+
+class Hire(_Row, Base):
+    """The employer hired this candidate. Opens the 30/60/90-day check-ins; the form is pinned here."""
+
+    __tablename__ = "hire"
+    evaluation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("evaluation.id"), unique=True
+    )
+    started_on: Mapped[date] = mapped_column(Date)
+    checkin_form_id: Mapped[str] = mapped_column(String(40))
+    checkin_form_version: Mapped[str] = mapped_column(String(32))
+    recorded_by: Mapped[uuid.UUID] = _fk("app_user.id", index=False)
+
+
+class OutcomeCheckin(_Row, Base):
+    """Append-only (trigger in migration). The hiring manager's rating of the hire at work, on the
+    readiness behaviours. Outcome data only: never shown to the candidate, never sent to a model,
+    never changes the released report."""
+
+    __tablename__ = "outcome_checkin"
+    __table_args__ = (
+        UniqueConstraint("hire_id", "checkpoint_day"),
+        CheckConstraint("checkpoint_day > 0", name="checkpoint_day_positive"),
+        CheckConstraint("ownership_level BETWEEN 1 AND 5", name="ownership_level_range"),
+        CheckConstraint("learning_level BETWEEN 1 AND 5", name="learning_level_range"),
+        CheckConstraint(
+            "still_in_role OR (ownership_level IS NULL AND learning_level IS NULL)",
+            name="levels_only_in_role",
+        ),
+    )
+    hire_id: Mapped[uuid.UUID] = _fk("hire.id")
+    checkpoint_day: Mapped[int] = mapped_column(SmallInteger)
+    form_sha256: Mapped[str] = mapped_column(String(64))
+    still_in_role: Mapped[bool] = mapped_column(Boolean)
+    ownership_level: Mapped[int | None] = mapped_column(SmallInteger)
+    learning_level: Mapped[int | None] = mapped_column(SmallInteger)
+    ownership_example: Mapped[str] = mapped_column(Text, default="", server_default="")
+    learning_example: Mapped[str] = mapped_column(Text, default="", server_default="")
+    recorded_by: Mapped[uuid.UUID] = _fk("app_user.id", index=False)
+
+
 class Flag(_Row, Base):
     """Flags inform the reviewer. They never penalise the candidate automatically."""
 
@@ -543,4 +599,4 @@ class AuditEvent(_Row, Base):
     data: Mapped[dict] = mapped_column(JSONB, default=dict)
 
 
-APPEND_ONLY_TABLES = ("review_override", "consent_record", "audit_event")
+APPEND_ONLY_TABLES = ("review_override", "consent_record", "audit_event", "outcome_checkin")

@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from renewz_api.deps import ANY_MEMBER, EMPLOYER_ADMIN, Db, Llm, Queue, User, require_member
-from renewz_core import audit, feedback, live_session, reports, review
+from renewz_core import audit, feedback, feedback_copy, live_session, reports, review
 from renewz_core import evaluations as evs
 from renewz_core import models as m
 from renewz_core import roles as roles_svc
@@ -152,6 +152,17 @@ def lock_live_scores(evaluation_id: uuid.UUID, body: live_session.LockInput, db:
     """Lock the live levels; they become the readiness proposal for the final decision."""
     ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
     live_session.lock(db, ev, body, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.put("/evaluations/{evaluation_id}/candidate-feedback")
+def save_candidate_feedback(
+    evaluation_id: uuid.UUID, body: feedback_copy.FeedbackCopyInput, db: Db, user: User
+) -> dict:
+    """The reviewer's personal feedback for the candidate's own copy. Editable until release."""
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    feedback_copy.save(db, ev, body, reviewer_id=user.id)
     db.commit()
     return review.workbench_view(db, ev)
 

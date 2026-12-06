@@ -4,7 +4,8 @@ Drives the real API, worker and GitHub snapshot through the whole flow with two 
 sample candidates: JD → AI draft → edited weights → library assignment → invitations →
 consent and submission → evidence and proposals → feedback round → live session (script, notes,
 live levels, the ±1 rule) → review (override) → approval →
-release → report, compare and the candidate's own report. Each check prints PASS or FAIL;
+release → report, compare, the candidate's own report and feedback copy → hire and the day-30
+check-in. Each check prints PASS or FAIL;
 the summary goes to var/local/demo-e2e.json. Leaves the data in place so the pages can be
 opened afterwards.
 
@@ -21,6 +22,7 @@ import hashlib
 import json
 import sys
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -56,6 +58,25 @@ CANDIDATES = (
         "answer": "I would add a database constraint; I ran out of time to test concurrency.",
     },
 )
+
+FEEDBACK_COPY = {
+    "items": {
+        "ownership": {
+            "did_well": "You stated who the tool is for and chose a ranking on purpose, with a reason.",
+            "work_on": "Check one number against the data by hand and say so in your notes.",
+        },
+        "learning": {
+            "did_well": "Your replies explained what you changed and why, not just that you changed it.",
+            "work_on": "Apply a lesson beyond the exact place it was pointed out, and say where.",
+        },
+    }
+}
+
+CHECKIN = {
+    "still_in_role": True,
+    "ownership": {"level": 4, "example": "Found a double-booking bug before launch and fixed its cause."},
+    "learning": {"level": None, "example": ""},
+}
 
 
 class Run:
@@ -525,6 +546,13 @@ def main() -> int:
             approved["status"] == "approved" and approved["identity"] is not None,
         )
     run.check("reviewer cannot release", run.status("POST", f"/evaluations/{a}/release", "reviewer") == 403)
+    run.check(
+        "release refused until the candidate's feedback is written",
+        run.status("POST", f"/evaluations/{a}/release", "admin") == 409,
+    )
+    for eid in evals:
+        wb = run.call("PUT", f"/evaluations/{eid}/candidate-feedback", "reviewer", json=FEEDBACK_COPY)
+    run.check("reviewer wrote both candidates' feedback", bool(wb["candidate_feedback"]["items"]))
     for eid in evals:
         run.call("POST", f"/evaluations/{eid}/release", "admin")
     run.check("admin released both reports", True)
@@ -566,6 +594,48 @@ def main() -> int:
         not {"flags", "overrides", "candidate", "live_notes"} & set(mine),
     )
 
+    copy = mine.get("feedback_copy") or {}
+    run.check(
+        "candidate sees their feedback copy: reviewer notes, next level, their feedback round",
+        [r["did_well"] for r in copy.get("readiness", [])]
+        == [FEEDBACK_COPY["items"][d]["did_well"] for d in READINESS_DIMENSIONS]
+        and any(r["next_level"] for r in copy["readiness"])
+        and len((copy.get("feedback_round") or {}).get("comments", [])) == 3,
+    )
+
+    # 7. after the hire: the 30/60/90-day check-in on the same behaviours
+    started = (date.today() - timedelta(days=40)).isoformat()
+    run.check(
+        "only an admin marks a hire; reviewers cannot see check-ins",
+        run.status("POST", f"/evaluations/{a}/hire", "reviewer", json={"started_on": started}) == 403
+        and run.status("GET", f"/evaluations/{a}/outcome", "reviewer") == 403,
+    )
+    out_ = run.call("POST", f"/evaluations/{a}/hire", "admin", expect=201, json={"started_on": started})
+    run.check(
+        "hired 40 days ago: day 30 open, days 60 and 90 upcoming",
+        [c["status"] for c in out_["checkpoints"]] == ["open", "upcoming", "upcoming"],
+        ", ".join(f"day {c['day']} due {c['due_on']}" for c in out_["checkpoints"]),
+    )
+    hours = {**CHECKIN, "ownership": {"level": 5, "example": "Worked late every weekend to ship the export."}}
+    run.check(
+        "a check-in about hours or weekends is refused",
+        run.status("POST", f"/evaluations/{a}/checkins/30", "admin", json=hours) == 422,
+    )
+    out_ = run.call("POST", f"/evaluations/{a}/checkins/30", "admin", expect=201, json=CHECKIN)
+    run.check(
+        "day-30 check-in recorded and cannot be changed",
+        out_["checkpoints"][0]["status"] == "recorded"
+        and run.status("POST", f"/evaluations/{a}/checkins/30", "admin", json=CHECKIN) == 409,
+    )
+    org = run.call("GET", f"/orgs/{org_id}/outcomes", "admin")
+    mine_after = run.call("GET", f"/c/{tokens[0]}/report")
+    run.check(
+        "outcome view has no names; the candidate never sees the check-in",
+        len(org["hires"]) >= 1
+        and CHECKIN["ownership"]["example"] not in str(mine_after)
+        and all(c["display_name"] not in str(org) for c in CANDIDATES),
+    )
+
     failed = [r for r in run.results if not r["ok"]]
     out = {
         "role_id": rid,
@@ -577,6 +647,7 @@ def main() -> int:
             "report_b": f"{args.web}/reports/{b}",
             "compare": f"{args.web}/roles/{rid}/compare",
             "candidate_a_report": f"{args.web}/c/{tokens[0]}/report",
+            "candidate_b_report": f"{args.web}/c/{tokens[1]}/report",
         },
         "results": run.results,
     }

@@ -372,6 +372,77 @@ def live_kit_file_bytes(kit: LiveKit, root: Path = CONTENT_ROOT) -> bytes:
     return (root / "live_kits" / kit.id / "files" / kit.version / kit.next_month_file.name).read_bytes()
 
 
+class CheckinQuestion(BaseModel):
+    key: ReadinessKey
+    name: str
+    question: str
+    anchors: dict[int, str]
+
+    @model_validator(mode="after")
+    def _five_anchors(self) -> CheckinQuestion:
+        if sorted(self.anchors) != [1, 2, 3, 4, 5]:
+            raise ValueError(f"check-in {self.key}: anchors must cover levels 1-5")
+        return self
+
+
+class CheckinForm(BaseModel):
+    """The 30/60/90-day check-in a hiring manager fills in after a hire, on the same readiness
+    behaviours the assessment scored. Loaded from files like live kits; every check-in records the
+    form version and file hash it was filled in with."""
+
+    id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
+    version: str
+    framework_version: str
+    title: str
+    purpose: str
+    checkpoints: list[int] = Field(min_length=1)
+    opens_days_before: int = Field(ge=0, le=30)
+    instructions: list[str]
+    never_ask: list[str]
+    example_min_chars: int = Field(ge=1)
+    example_banned_terms: list[str]
+    questions: list[CheckinQuestion]
+    sha256: str = ""
+
+    @model_validator(mode="after")
+    def _check(self) -> CheckinForm:
+        if tuple(q.key for q in self.questions) != READINESS_DIMENSIONS:
+            raise ValueError(f"check-in form {self.id}: questions must be ownership and learning, in order")
+        if self.checkpoints != sorted(set(self.checkpoints)) or self.checkpoints[0] <= self.opens_days_before:
+            raise ValueError(f"check-in form {self.id}: checkpoints must be increasing days after the start")
+        return self
+
+    def question(self, key: str) -> CheckinQuestion:
+        return next(q for q in self.questions if q.key == key)
+
+
+@lru_cache
+def load_checkin_forms(root: Path = CONTENT_ROOT) -> tuple[CheckinForm, ...]:
+    out = []
+    for path in sorted((root / "checkins").glob("*/*.yaml")):
+        raw = path.read_bytes()
+        form = CheckinForm.model_validate({**yaml.safe_load(raw), "sha256": hashlib.sha256(raw).hexdigest()})
+        if (form.id, form.version) != (path.parent.name, path.stem):
+            raise ValueError(f"{path}: id/version do not match file location")
+        if not load_framework(form.framework_version, root).readiness_dimensions:
+            raise ValueError(f"check-in form {form.id}@{form.version}: framework has no readiness dimensions")
+        out.append(form)
+    return tuple(out)
+
+
+def checkin_form_for(framework_version: str, root: Path = CONTENT_ROOT) -> CheckinForm | None:
+    """The newest check-in form for this framework version, or None (framework 1.0.0 has none)."""
+    forms = [f for f in load_checkin_forms(root) if f.framework_version == framework_version]
+    return max(forms, key=lambda f: tuple(int(p) for p in f.version.split(".")), default=None)
+
+
+def checkin_form(form_id: str, version: str, root: Path = CONTENT_ROOT) -> CheckinForm:
+    for f in load_checkin_forms(root):
+        if (f.id, f.version) == (form_id, version):
+            return f
+    raise KeyError(f"check-in form {form_id}@{version}")
+
+
 def get_assignment(code: str, version: str, root: Path = CONTENT_ROOT) -> Assignment:
     for a in load_assignments(root):
         if a.code == code and a.version == version:

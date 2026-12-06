@@ -21,7 +21,7 @@ from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.rules import FinalScore, weighted_index
 from tests.api_helpers import create_role, h
-from tests.live_helpers import close_feedback_round, lock_live, run_live_session
+from tests.live_helpers import close_feedback_round, lock_live, run_live_session, write_candidate_feedback
 from tests.test_pipeline import REPO, deps, only_evaluation, run_with  # noqa: F401  (deps is a fixture)
 
 pytestmark = pytest.mark.db
@@ -182,6 +182,9 @@ def test_readiness_needs_a_cited_live_note_and_reports_come_first(client, world,
     assert client.post(f"/evaluations/{ev.id}/approve", headers=h(world, "reviewer")).status_code == 200
     db.refresh(ev)
     assert ev.weighted_index == index_before  # readiness levels did not move the index
+    r = client.post(f"/evaluations/{ev.id}/release", headers=h(world))
+    assert r.status_code == 409 and "candidate's feedback" in r.text
+    write_candidate_feedback(client, world, ev)
     assert client.post(f"/evaluations/{ev.id}/release", headers=h(world)).status_code == 200
 
     rep = client.get(f"/reports/{ev.id}", headers=h(world, "viewer")).json()

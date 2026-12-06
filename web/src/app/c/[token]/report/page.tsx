@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { api, type Report } from "@/lib/api";
+import { FeedbackCopyView } from "@/lib/feedback-copy";
 import { ReportBody } from "@/lib/report";
 import { ErrorBox } from "@/lib/ui";
 
@@ -33,6 +34,7 @@ export default function CandidateReport({ params }: { params: Promise<{ token: s
         This describes the evidence in one time-boxed assignment, reviewed by a person. It is not a judgment of you
         as a person, and no decision was made automatically.
       </p>
+      {report.feedback_copy && <FeedbackCopyView copy={report.feedback_copy} />}
       <ReportBody report={report} audience="candidate" />
     </>
   );
