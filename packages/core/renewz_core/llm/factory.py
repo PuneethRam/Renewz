@@ -145,11 +145,46 @@ def mock_feedback_comments(_purpose: str, prompt: str, _schema: dict[str, Any]) 
     }
 
 
+_ROW_CHOICE = re.compile(r"^- Row (\d+) ", re.M)
+
+
+def mock_live_step2_row(_purpose: str, prompt: str, _schema: dict[str, Any]) -> dict[str, Any]:
+    """Rule 3 with the first allowed default row (19, 31, 24, then 11). Clearly mock text."""
+    allowed = [int(n) for n in _ROW_CHOICE.findall(prompt)]
+    row = next((r for r in (19, 31, 24, 11) if r in allowed), allowed[0] if allowed else 19)
+    return {
+        "row": row,
+        "rule": 3,
+        "reason": "Mock suggestion: the kit's default row for rule 3; output not compared with the key.",
+        "cited_refs": [],
+    }
+
+
+def mock_live_readiness_score(_purpose: str, prompt: str, _schema: dict[str, Any]) -> dict[str, Any]:
+    """Cite every live note shown (two needed); level 3, never `high`."""
+    shown = [ref for ref, src in _EVIDENCE_LINE.findall(prompt) if src == "live_verification"]
+    if len(shown) < 2:
+        return {
+            "status": "insufficient_evidence", "level": None, "confidence": "low", "evidence": [],
+            "rationale": "Mock proposal: fewer than two live notes.", "limitations": "Mock provider.",
+        }  # fmt: skip
+    return {
+        "status": "scored",
+        "level": 3,
+        "confidence": "medium",
+        "evidence": [{"ref": ref, "note": "Mock citation of the interviewer's notes."} for ref in shown[:3]],
+        "rationale": "Mock live proposal (deterministic, not a model judgement of the notes).",
+        "limitations": "Mock provider; not a model judgement.",
+    }
+
+
 MOCK_RESPONDERS = {
     "role_config_draft": mock_role_config_draft,
     "dimension_score": mock_dimension_score,
     "readiness_score": mock_dimension_score,
     "feedback_comments": mock_feedback_comments,
+    "live_step2_row": mock_live_step2_row,
+    "live_readiness_score": mock_live_readiness_score,
 }
 
 

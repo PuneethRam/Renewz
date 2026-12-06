@@ -471,6 +471,48 @@ class FeedbackComment(_Row, Base):
     reply_md: Mapped[str | None] = mapped_column(Text)
 
 
+class LiveSession(_Row, Base):
+    """Part 3 of the startup-readiness assessment: the structured 30-minute live session.
+
+    Order (pilot kit v0.6.0 §4): preparing locks the written-work Learning proposal
+    (`learning_locked`) and fixes the Step 2 row; the interviewer's structured notes become
+    LS1–LS4 `live_verification` evidence; the AI drafts the live (L) levels from those notes only;
+    locking (`l_locked`) makes L the readiness proposal. A final readiness score is L moved by at
+    most one level with cited written evidence. Nothing is recorded; only notes are stored.
+    """
+
+    __tablename__ = "live_session"
+    __table_args__ = (
+        CheckConstraint("step2_rule BETWEEN 1 AND 3", name="step2_rule_range"),
+        CheckConstraint("(status = 'prepared') = (notes IS NULL)", name="notes_after_prepare"),
+        CheckConstraint("(status = 'locked') = (locked_at IS NOT NULL)", name="locked_has_timestamp"),
+    )
+    evaluation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("evaluation.id"), unique=True
+    )
+    status: Mapped[str] = mapped_column(
+        _enum("live_session_status", "prepared", "notes_recorded", "locked"), default="prepared"
+    )
+    kit_id: Mapped[str] = mapped_column(String(40))
+    kit_version: Mapped[str] = mapped_column(String(32))
+    kit_sha256: Mapped[str] = mapped_column(String(64))
+    learning_locked: Mapped[dict] = mapped_column(JSONB)
+    prepared_by: Mapped[uuid.UUID] = _fk("app_user.id", index=False)
+    step2_row: Mapped[int] = mapped_column(SmallInteger)
+    step2_rule: Mapped[int] = mapped_column(SmallInteger)
+    step2_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    step2_source: Mapped[str] = mapped_column(_enum("step2_source", "ai", "fallback", "reviewer"))
+    step2_llm_call_id: Mapped[uuid.UUID | None] = _fk("llm_call.id", nullable=True, index=False)
+    excluded_rows: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list)
+    notes: Mapped[dict | None] = mapped_column(JSONB)
+    notes_recorded_by: Mapped[uuid.UUID | None] = _fk("app_user.id", nullable=True, index=False)
+    notes_recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    l_draft: Mapped[dict | None] = mapped_column(JSONB)
+    l_locked: Mapped[dict | None] = mapped_column(JSONB)
+    locked_by: Mapped[uuid.UUID | None] = _fk("app_user.id", nullable=True, index=False)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Flag(_Row, Base):
     """Flags inform the reviewer. They never penalise the candidate automatically."""
 

@@ -37,6 +37,7 @@ services/worker/renewz_worker/        arq worker: GitHub snapshot, safe tar extr
                                       extraction, evaluation pipeline
 web/                                  Next.js employer pages and candidate portal (/c/[token])
 content/notices/<purpose>/<ver>.md    candidate consent notice (versioned)
+content/live_kits/<id>/<ver>.yaml     live-session script, Step 2 row sentences, next-month file (checksummed)
 migrations/                           Alembic (includes append-only triggers)
 scripts/                              no_exec_guard.py, sync_content.py
 infra/docker-compose.yml              Postgres, Redis, MinIO for local dev
@@ -67,8 +68,9 @@ The mock LLM is the default. To try real providers locally, put
 GitHub's 60-requests-an-hour anonymous limit.
 
 `demo_e2e.py` signs in through the local-only magic-link shortcut, creates a role from a
-JD, edits the AI draft, picks FSE-1, invites and submits two sample candidates, waits for
-the worker, reviews (live note, override with reason), approves, releases, and checks the
+JD, edits the AI draft, picks TWF-2, invites and submits two sample candidates, waits for
+the worker, runs the feedback round and the live session for candidate A, reviews (override
+with reason, the ±1 rule), approves, releases, and checks the
 report, compare and candidate views. It prints PASS/FAIL per check, writes
 `var/local/demo-e2e.json` and leaves the data in place to browse.
 
@@ -165,6 +167,24 @@ development areas at level 2 or below; every report lists anything not at `high`
 confidence under "verify live".
 
 Pages: `/review`, `/review/[id]`, `/reports/[id]`, `/roles/[id]/compare`, `/c/[token]/report`.
+
+## Startup readiness: feedback round and live session (framework 2.0.0)
+
+Ownership and Learning are scored 1–5 from observed work, never weighted into the index, and
+each final score needs live-session evidence. The order is fixed (pilot kit v0.6.0 §4):
+
+| Step | API | What locks |
+|---|---|---|
+| AI drafts 3 comments (gap, pushback, stretch); reviewer edits | `POST /evaluations/{id}/feedback/draft`, `PUT /evaluations/{id}/feedback` | written Ownership (W) |
+| Send; candidate replies within 48 h on the same repo | `POST /evaluations/{id}/feedback/send`, `POST /c/{token}/feedback-reply` | — |
+| Prepare the live session: Step 2 row (AI suggestion; the sentence read out always comes from the kit) | `POST /evaluations/{id}/live-session/prepare`, `PUT …/live-session/step2` | written Learning (W) |
+| Next-month file for Step 3 (interviewer only) | `GET /evaluations/{id}/live-session/next-month-file` | — |
+| Interviewer's structured notes → LS1–LS4 evidence (names removed), AI drafts the live levels from them | `POST /evaluations/{id}/live-session/notes`, `POST …/live-session/draft-scores` | — |
+| Lock the live levels (a change needs a reason); they become the readiness proposals | `POST /evaluations/{id}/live-session/lock` | live levels (L) |
+| Final decision: L moved by at most 1, a move needs a cited written item | `POST /evaluations/{id}/dimensions/{dim}/decision` | final |
+
+Ad-hoc `live-notes` are refused for framework 2.0.0. Approval waits for an open feedback reply
+and for an unlocked live session. Nothing is recorded: only notes are stored.
 
 ## Checks
 

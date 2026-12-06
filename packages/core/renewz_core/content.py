@@ -282,6 +282,96 @@ def attachment_bytes(a: Assignment, name: str, root: Path = CONTENT_ROOT) -> byt
     return (root / "assignments" / a.code / "files" / a.version / name).read_bytes()
 
 
+class LiveStep(BaseModel):
+    code: Literal["LS1", "LS2", "LS3", "LS4"]
+    segment: Segment
+    title: str
+    minutes: str
+    feeds: list[ReadinessKey]
+    read_out: list[str] = Field(min_length=1)
+    note_down: str = ""
+    signs: dict[Literal["weak", "typical", "strong"], str] = Field(default_factory=dict)
+    paste_into_chat: str = ""
+    technical_problem: str = ""
+    probes: str = ""
+
+
+class LiveKit(BaseModel):
+    """The structured live session (Part 3) for a set of assignments. Loaded from files like notices;
+    every live session records the kit version and file hash it was run with."""
+
+    id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
+    version: str
+    script_version: str
+    source: str
+    assignments: list[str] = Field(min_length=1)
+    duration_minutes: int
+    interviewer_rules: list[str]
+    never_ask: str
+    dont_write_down: str
+    opening: str
+    steps: list[LiveStep]
+    next_month_file: Attachment
+    next_month_key: str
+    step2_rules: dict[Literal[1, 2, 3], str]
+    step2_default_rows: list[int] = Field(min_length=1)
+    rows: dict[int, str]
+    answer_key: str
+    sha256: str = ""
+
+    @model_validator(mode="after")
+    def _check(self) -> LiveKit:
+        if [s.code for s in self.steps] != ["LS1", "LS2", "LS3", "LS4"]:
+            raise ValueError(f"live kit {self.id}: steps must be LS1-LS4, in order")
+        if {s.segment for s in self.steps} != {"explain", "change", "debug", "defend"}:
+            raise ValueError(f"live kit {self.id}: each step needs its own segment")
+        if set(self.step2_rules) != {1, 2, 3}:
+            raise ValueError(f"live kit {self.id}: the Step 2 rule needs rules 1, 2 and 3")
+        missing = [r for r in self.step2_default_rows if r not in self.rows]
+        if missing:
+            raise ValueError(f"live kit {self.id}: default rows without a factual sentence: {missing}")
+        for n, sentence in self.rows.items():
+            if not sentence.startswith(f"Row {n} "):
+                raise ValueError(f"live kit {self.id}: the sentence for row {n} must start with 'Row {n} '")
+        return self
+
+    def step(self, code: str) -> LiveStep:
+        return next(s for s in self.steps if s.code == code)
+
+
+@lru_cache
+def load_live_kits(root: Path = CONTENT_ROOT) -> tuple[LiveKit, ...]:
+    out = []
+    for path in sorted((root / "live_kits").glob("*/*.yaml")):
+        raw = path.read_bytes()
+        kit = LiveKit.model_validate({**yaml.safe_load(raw), "sha256": hashlib.sha256(raw).hexdigest()})
+        if (kit.id, kit.version) != (path.parent.name, path.stem):
+            raise ValueError(f"{path}: id/version do not match file location")
+        f = kit.next_month_file
+        data = (path.parent / "files" / kit.version / f.name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != f.sha256:
+            raise ValueError(f"live kit {kit.id}@{kit.version}: {f.name} does not match its sha256")
+        out.append(kit)
+    return tuple(out)
+
+
+def live_kit_for(assignment_ref: str, root: Path = CONTENT_ROOT) -> LiveKit | None:
+    """The newest live kit that covers this assignment version, or None."""
+    kits = [k for k in load_live_kits(root) if assignment_ref in k.assignments]
+    return max(kits, key=lambda k: tuple(int(p) for p in k.version.split(".")), default=None)
+
+
+def live_kit(kit_id: str, version: str, root: Path = CONTENT_ROOT) -> LiveKit:
+    for k in load_live_kits(root):
+        if (k.id, k.version) == (kit_id, version):
+            return k
+    raise KeyError(f"live kit {kit_id}@{version}")
+
+
+def live_kit_file_bytes(kit: LiveKit, root: Path = CONTENT_ROOT) -> bytes:
+    return (root / "live_kits" / kit.id / "files" / kit.version / kit.next_month_file.name).read_bytes()
+
+
 def get_assignment(code: str, version: str, root: Path = CONTENT_ROOT) -> Assignment:
     for a in load_assignments(root):
         if a.code == code and a.version == version:

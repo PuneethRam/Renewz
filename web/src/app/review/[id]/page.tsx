@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 import {
   api,
+  download,
   type Confidence,
   DIMENSION_LABELS,
   SCORED_DIMENSIONS,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/api";
 import { LevelBar } from "@/lib/report";
 import { ErrorBox, useMe } from "@/lib/ui";
+import { LiveSessionPanel } from "./live-session";
 
 const REVIEWABLE = ["proposed", "in_review"];
 
@@ -106,6 +108,7 @@ export default function ReviewWorkbench({ params }: { params: Promise<{ id: stri
             <DimensionCard
               key={`${d.dimension}:${d.decision}:${d.final_level}:${d.final_confidence}:${d.evidence.length}`}
               d={d}
+              hint={finalHint(wb, d.dimension)}
               open={open}
               evidence={wb.evidence_items}
               onFocus={setFocus}
@@ -142,6 +145,27 @@ export default function ReviewWorkbench({ params }: { params: Promise<{ id: stri
             />
           )}
 
+          {wb.live_session.available && (
+            <LiveSessionPanel
+              ls={wb.live_session}
+              open={open}
+              onPrepare={() => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/prepare`, { method: "POST" }))}
+              onStep2={(body) => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/step2`, { method: "PUT", body }))}
+              onDownload={() =>
+                act(() =>
+                  download(
+                    `/evaluations/${wb.id}/live-session/next-month-file`,
+                    wb.live_session.script?.next_month_file.name ?? "next-month.csv",
+                  ),
+                )
+              }
+              onNotes={(body) => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/notes`, { method: "POST", body }))}
+              onRedraft={() => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/draft-scores`, { method: "POST" }))}
+              onLock={(body) => act(() => api<Workbench>(`/evaluations/${wb.id}/live-session/lock`, { method: "POST", body }))}
+            />
+          )}
+
+          {!wb.live_session.available && <>
           <h2>Live verification</h2>
           <details className="panel">
             <summary>Session guide for {wb.versions.assignment}</summary>
@@ -173,6 +197,7 @@ export default function ReviewWorkbench({ params }: { params: Promise<{ id: stri
             </div>
           ))}
           {open && <LiveNoteForm onSubmit={(body) => act(() => api(`/evaluations/${wb.id}/live-notes`, { method: "POST", body }))} />}
+          </>}
 
           {wb.overrides.length > 0 && (
             <>
@@ -229,6 +254,19 @@ export default function ReviewWorkbench({ params }: { params: Promise<{ id: stri
   );
 }
 
+function finalHint(wb: Workbench, dim: ScoredDimension): string | null {
+  if (dim !== "ownership" && dim !== "learning") return null;
+  const ls = wb.live_session;
+  if (!ls.available) return null;
+  const l = ls.l_locked?.[dim];
+  if (!l) return "Scoring needs the live session: prepare it, enter the notes and lock the live levels first.";
+  if (l.status !== "scored" || !l.level) return "No live evidence for this dimension: it can only be 'not enough evidence'.";
+  return `Proposal is the locked live level (L = ${l.level}). The final level can be ${Math.max(1, l.level - 1)}–${Math.min(
+    5,
+    l.level + 1,
+  )}; moving away from L needs a cited written item and a reason.`;
+}
+
 type DecisionBody = {
   action: "approve" | "override";
   status?: ScoreStatus;
@@ -241,12 +279,14 @@ type DecisionBody = {
 
 function DimensionCard({
   d,
+  hint,
   open,
   evidence,
   onDecide,
   onFocus,
 }: {
   d: DimensionReview;
+  hint: string | null;
   open: boolean;
   evidence: EvidenceItem[];
   onDecide: (body: DecisionBody) => void;
@@ -309,6 +349,7 @@ function DimensionCard({
           </>
         )}
       </p>
+      {hint && <p className="muted">{hint}</p>}
       {d.proposed_rationale && <p className="prose">{d.proposed_rationale}</p>}
       {d.limitations && <p className="muted">Limitations: {d.limitations}</p>}
       <div>

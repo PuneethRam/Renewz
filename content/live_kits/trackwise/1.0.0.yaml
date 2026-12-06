@@ -1,0 +1,120 @@
+# Live-session kit for the Trackwise assignments (REN-7 pilot kit v0.6.0 §5, live-session v0.3.0;
+# pilot-dataset v0.2.0 §A–C). Frozen once published: any change gets a new version file.
+# Next-month file: files/1.0.0/trackwise-feedback-next-month.csv
+# (sha256 1efa8b76dd7593b6a31c3d21b642d2ca7ee7e70ec632b89a4289dddeb6fd0c71, the hash recorded on REN-7).
+id: trackwise
+version: 1.0.0
+script_version: live-session v0.3.0
+source: REN-7#document-pilot-kit@0.6.0 §5; REN-7#document-pilot-dataset@0.2.0
+assignments: [TWF-1@1.0.0, TWF-2@1.0.0]
+duration_minutes: 30
+interviewer_rules:
+  - Read the script word for word, in order. Don't hint or explain, and don't say whether an answer is right.
+  - 'If the engineer asks a question, answer: "Decide what you think is right and tell me why."'
+  - Write down what they say and do, as close to their words as possible, not your opinion of it ("good answer" is not a note).
+  - Don't score, during or after the call. Nothing is recorded, and the camera is optional.
+never_ask: >-
+  Age, family, availability outside work, willingness to work weekends or long hours, personality ("are you a
+  self-starter?"), health, nationality or where they live. No "what would you do if" questions.
+dont_write_down: >-
+  Appearance, voice, accent, how confident or nervous they seemed, speed of speech or typing, their background or
+  room, or anything on their screen that isn't the project. Replace every name (theirs and anyone they mention)
+  with [removed].
+opening: >-
+  "Thanks for doing this. For the next 30 minutes, please share your screen with your project open. You can use
+  any tools, including AI, just like at work. Please think out loud so I can follow. There are no trick questions.
+  Nothing is recorded; I'm only taking notes."
+steps:
+  - code: LS1
+    segment: explain
+    title: Show me what you built
+    minutes: 2–7
+    feeds: []
+    read_out:
+      - '"Imagine I''m the head of product. Show me what your tool tells me, in under 2 minutes."'
+      - '"Who did you build this for, and what should they do differently after seeing it?"'
+    note_down: Who they say the user is, the top 3 asks they show, and whether they mention the Northwind renewal. Not scored on its own; anything that contradicts the written work counts as evidence.
+  - code: LS2
+    segment: debug
+    title: Prove one number
+    minutes: 7–15
+    feeds: [ownership]
+    read_out:
+      - '"Pick your top theme. Show me how you know that number is right."'
+      - '"Row <N>: <factual sentence>. Show me what your tool did with it, in the output and in the code."'
+    signs:
+      weak: Repeats the number. Says "the AI handled it". Can't find where it happens in their own code. A written claim ("confirmed by hand") they can't show.
+      typical: Finds the relevant step in their code or data and explains correctly what happened to the row. Or says "I didn't check that, let me look", then checks it.
+      strong: Proves the number with an independent check (counts the rows live, filters the data, runs a test), explains the row in both the output and the code, and if they find a mistake, says what it changes and how they'd fix it.
+  - code: LS3
+    segment: change
+    title: A new requirement
+    minutes: 15–27
+    feeds: [ownership, learning]
+    read_out:
+      - '"Message from the head of product: ''Enterprise renewals matter most this quarter. Put anything an Enterprise customer is waiting on at the top.'' Also, here is next month''s export. The `plan` column is now called `tier`, and there''s a new `region` column. You have about 10 minutes. Use any tools you like. Tell me out loud what you''d change, what you wouldn''t, and why. Run it on the new file if you can."'
+    paste_into_chat: The head-of-product message above and trackwise-feedback-next-month.csv.
+    signs:
+      weak: Doesn't run it. Accepts an AI fix without looking at the output. Does exactly what was asked with no thought about what it costs. Can't explain what changed or why. When it breaks, retries the same thing.
+      typical: Runs it on the new file, notices the break and fixes it, makes the Enterprise change with a reason, and looks at the output afterwards. Can say what changed.
+      strong: Names a cost of Enterprise-first and makes a deliberate call; checks the new output against the file and catches the duplicate, the lower-case enterprise or the cosmetic ask; fixes the break at the cause; re-applies something from Part 1 or the feedback round without being asked; checks the result even when AI wrote the fix; says what they'd tell the head of product, including Northwind.
+    technical_problem: If their tool can't run for reasons outside their code (a laptop or network problem), note it. Step 3 is then scored from what they said and did, and it isn't counted as "doesn't run it". If most of the call is lost, offer to reschedule.
+  - code: LS4
+    segment: defend
+    title: Looking back
+    minutes: 27–30
+    feeds: [learning]
+    read_out:
+      - '"From the feedback round or today, what''s one thing you''d do differently next time?"'
+      - '"Tell me about something you improved that nobody asked you to improve."'
+    probes: '"What made you notice it?" "What exactly did you do?" "What happened as a result?" "What would you do differently now?" (word for word, only as needed)'
+next_month_file:
+  name: trackwise-feedback-next-month.csv
+  media_type: text/csv
+  sha256: 1efa8b76dd7593b6a31c3d21b642d2ca7ee7e70ec632b89a4289dddeb6fd0c71
+next_month_key: >-
+  Reviewer and interviewer only, never hinted at during the call. Planted changes: `plan` renamed `tier`; a new
+  `region` column before `feedback`; row 8 is an exact duplicate of row 2; row 3 (Tallis & Grey) has lower-case
+  `enterprise`; row 5 (Oakridge) is a cosmetic Enterprise ask (invoice logo colour); row 1 is Northwind's SSO ask
+  with the renewal in three weeks. Reference themes with the duplicate removed: export 4 rows from 4 customers
+  (one Enterprise, row 3), dark mode 2, SSO 1, invoice logo 1, mobile 1. With tiers normalised, Enterprise-first
+  puts SSO, export and the invoice logo above dark mode and mobile; a case-sensitive filter drops export below
+  the logo colour.
+# Step 2 row rule (kit §5): take the first rule that applies. Never the row Comment 1 was about.
+step2_rules:
+  1: A row where the submitted output disagrees with the answer key in a way that changes a top-3 theme count (duplicate row 9 or 19 counted; row 31 dropped or given one theme; row 11 or 21 missed by keyword matching; row 20 in Spanish missed; blank row 10 or 28 counted as a theme).
+  2: A row that tests a checkable claim in their written work (decisions note, README or reply to Comment 1). "Handles duplicates" → row 19; "masks personal details" → row 24; "normalises plan names" → row 17.
+  3: If the output matches the answer key, the row that is hardest for their method. Keyword matching → row 11 or row 21; an LLM → row 31 or row 24; anything else → row 19.
+step2_default_rows: [19, 31, 24, 11]
+# The sentence read out describes the data only, never their output or whether they got it right.
+# Checked against trackwise-feedback.csv v0.2.0 (rows 9 = 1 and 19 = 6 are the exact duplicates).
+rows:
+  5: Row 5 asks to download all hours as a CSV.
+  7: Row 7 has its plan written in lower case, "enterprise".
+  9: Row 9 has the same text as row 1.
+  10: Row 10 has an empty feedback field.
+  11: Row 11 asks about getting data out into a spreadsheet.
+  17: Row 17 has its plan written as "Enterprise" with a trailing space.
+  19: Row 19 has the same text as row 6.
+  20: Row 20 is written in Spanish.
+  21: Row 21 asks for night mode.
+  24: Row 24 contains a phone number and an email address.
+  25: Row 25 asks for a monthly file of hours per client for their accountants.
+  27: Row 27 is from the same customer as row 2, with almost the same text.
+  28: Row 28 has a feedback field that contains only spaces.
+  29: Row 29 has its plan written in capitals, "ENTERPRISE".
+  31: Row 31 lists three things in one message, over several lines.
+  32: Row 32 is written in German.
+  34: Row 34 has its date written day first.
+  46: Row 46 has its plan written in lower case, "pro".
+  47: Row 47 asks for a CSV download at month end.
+  48: Row 48 asks for everything in a spreadsheet for the board pack.
+answer_key: >-
+  Exact duplicates 9 = 1 and 19 = 6. Repeat senders: 2 and 27 (Kolar), 13 and 33 (Kite), 21 and 39 (Copperleaf),
+  Pixelmint 4, 14, 30, 40. Blank feedback 10 and 28. Plan values 7 `enterprise`, 17 `Enterprise ` (trailing space),
+  29 `ENTERPRISE`, 46 `pro`. Day-first dates 20 and 34. Not English: 20 (Spanish, export), 32 (German, SSO).
+  Row 31 is multi-line with three themes (export to PDF, mobile, notifications). Row 24 has a phone number and
+  email. Export asks without the word "export": 5, 11, 25, 47, 48. Dark mode without "dark": 21. Northwind's SSO
+  renewal risk: 17. Reference counts with duplicates and blanks removed: export 11 rows from 7 customers; dark mode
+  9 rows from 6; SSO 6 rows from 5 (all Enterprise); performance 5 from 2; mobile 5 from 3; notifications 4 from 3.
+  A keyword count puts dark mode first, grouping by meaning puts export first, plan weighting puts SSO first.

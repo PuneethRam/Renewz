@@ -10,6 +10,8 @@ scoring locks and identity is revealed) → released (employer admin; report bec
   (`rules.high_confidence_allowed`) among the dimension's final citations.
 - **Live-verification notes** become `live_verification` evidence items that can be cited.
   A note can raise `submission_live_contradiction`. Flags never change a score by themselves.
+  With a readiness framework, live notes come only from the structured live session
+  (`live_session`), and a final readiness level is the locked live level moved by at most one.
 
 Nothing here rejects, ranks or filters candidates.
 """
@@ -24,7 +26,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from renewz_core import SCORED_DIMENSIONS, audit, evaluations, feedback
+from renewz_core import SCORED_DIMENSIONS, audit, evaluations, feedback, live_session
 from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.errors import Conflict, Invalid, NotFound
@@ -195,8 +197,11 @@ def decide(
                 f"a scored {fw.readiness(dimension).name} level needs at least one cited live-session note; "
                 "the automatic proposal is from written work only"
             )
+    final_items = [e for e in by_ref.values() if e.id in final_ids]
+    errors += live_session.combination_errors(
+        session, ev, dimension, status=new_status, level=new_level, cited=final_items
+    )
     if new_conf == "high":
-        final_items = [e for e in by_ref.values() if e.id in final_ids]
         if not high_confidence_allowed([EvidenceRef(e.source) for e in final_items], fw.confidence):
             req = fw.confidence.high_requires
             errors.append(
@@ -264,6 +269,8 @@ def add_live_note(
     session: Session, ev: m.Evaluation, data: LiveNoteInput, *, reviewer_id: uuid.UUID
 ) -> tuple[m.LiveVerificationNote, m.EvidenceItem]:
     """Store a structured note and expose it as a citable `live_verification` evidence item."""
+    if load_framework(ev.framework_version).readiness_dimensions:
+        raise Conflict("this assessment has a structured live session; record its notes there")
     start(session, ev, reviewer_id=reviewer_id)
     note = m.LiveVerificationNote(
         evaluation_id=ev.id,
@@ -342,6 +349,9 @@ def approve(
     waiting = feedback.approval_blocker(session, ev, now=now)
     if waiting:
         raise Conflict(f"wait for the feedback round: {waiting}")
+    waiting = live_session.approval_blocker(session, ev)
+    if waiting:
+        raise Conflict(f"finish the live session first: {waiting}")
     cfg = session.get(m.RoleConfigVersion, ev.role_config_id)
     idx = weighted_index(
         [FinalScore(s.dimension, s.final_status, s.final_level, s.final_confidence) for s in scores],
@@ -513,6 +523,7 @@ def workbench_view(session: Session, ev: m.Evaluation) -> dict:
         "evidence_items": evaluations.evidence_view(session, ev),
         "live_notes": live_notes_view(session, ev),
         "feedback": feedback.reviewer_view(session, ev),
+        "live_session": live_session.reviewer_view(session, ev),
         "overrides": overrides_view(session, ev),
         "verification_guide": asg.verification,
         "review": None

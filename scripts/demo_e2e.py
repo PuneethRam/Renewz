@@ -2,7 +2,8 @@
 
 Drives the real API, worker and GitHub snapshot through the whole flow with two internal
 sample candidates: JD → AI draft → edited weights → library assignment → invitations →
-consent and submission → evidence and proposals → review (override, live note) → approval →
+consent and submission → evidence and proposals → feedback round → live session (script, notes,
+live levels, the ±1 rule) → review (override) → approval →
 release → report, compare and the candidate's own report. Each check prints PASS or FAIL;
 the summary goes to var/local/demo-e2e.json. Leaves the data in place so the pages can be
 opened afterwards.
@@ -16,6 +17,7 @@ Trackwise solution, so scores exercise the pipeline rather than calibrate it.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -337,26 +339,7 @@ def main() -> int:
         learn["proposed_status"] == "scored" and {by_ref[e["ref"]] for e in learn["evidence"]} <= fb_sources,
         f"level {learn['proposed_level']}, cites {[e['ref'] for e in learn['evidence']]}",
     )
-    live = {}
-    for eid in evals:
-        live[eid] = run.call(
-            "POST",
-            f"/evaluations/{eid}/live-notes",
-            "reviewer",
-            expect=201,
-            json={
-                "segment": "change",
-                "question": "Step 3: Enterprise renewals first; next month's file renames plan to tier.",
-                "answer_summary": "Ran it on the new file, saw the plan column missing, mapped tier at the "
-                "loader and re-checked the top three against the file. Said smaller customers' asks drop.",
-                "dimension_tags": ["ownership", "learning", "technical_judgment"],
-                "observed_level": 4,
-            },
-        )
-    note = live[a]
-    run.check(
-        "live note becomes citable evidence", note["evidence_ref"].startswith("E"), note["evidence_ref"]
-    )
+    # 5b. live session for candidate A: W-Learning locks, Step 2 row, notes, live levels, ±1 rule
     run.check(
         "readiness: the written-work proposal alone cannot be approved",
         run.status(
@@ -364,6 +347,139 @@ def main() -> int:
         )
         == 422,
     )
+    ls = run.call("POST", f"/evaluations/{a}/live-session/prepare", "reviewer")["live_session"]
+    step2 = ls["step2"]
+    run.check(
+        "preparing the live session locks the written-work Learning proposal",
+        ls["learning_locked"]["level"] == learn["proposed_level"],
+        json.dumps({k: ls["learning_locked"][k] for k in ("status", "level", "confidence")}),
+    )
+    run.check(
+        "Step 2 row chosen, never Comment 1's row, with the kit's factual sentence",
+        step2["row"] not in step2["excluded_rows"] and step2["sentence"].startswith(f"Row {step2['row']} "),
+        f"row {step2['row']} (rule {step2['rule']}, {step2['source']}): {step2['sentence']}",
+    )
+    r = run.http.get(
+        f"/evaluations/{a}/live-session/next-month-file",
+        headers={"Authorization": f"Bearer {run.tokens['reviewer']}"},
+    )
+    digest = hashlib.sha256(r.content).hexdigest()
+    run.check(
+        "interviewer downloads the next-month file (kit checksum)",
+        r.status_code == 200 and digest == ls["script"]["next_month_file"]["sha256"],
+        digest[:12],
+    )
+    run.check(
+        "readiness can't be scored before the live levels are locked",
+        run.status(
+            "POST",
+            f"/evaluations/{a}/dimensions/ownership/decision",
+            "reviewer",
+            json={"action": "override", "level": 3, "reason": "x"},
+        )
+        == 422,
+    )
+    notes = {
+        "step1": {
+            "user_named": "The head of product, for monthly planning.",
+            "top_asks": "Export, dark mode, SSO.",
+            "northwind_mentioned": "yes",
+        },
+        "step2": {
+            "shown": "Opened the de-duplication step and filtered the CSV for the row; counted export rows "
+            "by hand and got 7 customers, matching the output.",
+            "where_looked": "data, then code",
+            "found_in_code": "yes",
+            "unverified_claims": "",
+        },
+        "step3": {
+            "ran_on_new_file": "yes",
+            "what_broke": "KeyError on plan; noticed at once and mapped tier to plan at the loader.",
+            "other_noticed": "Spotted that row 8 repeats row 2.",
+            "enterprise_decision": "Enterprise items first but grouped by theme with counts kept, because "
+            "a logo colour would otherwise sit above asks from four customers.",
+            "checked_after": "yes",
+            "ai_use": "Asked the assistant for the mapping, read it, re-ran and compared counts.",
+            "tell_head_of_product": "Northwind's renewal is in three weeks; SSO needs a date.",
+        },
+        "step4": {
+            "differently": "Check the header and value distribution of any new file before trusting counts.",
+            "bq_example": "Added a CSV check to an ingest job after a miscount; it caught two bad files.",
+        },
+        "timing": "",
+        "technical_problem": "",
+    }
+    ls = run.call("POST", f"/evaluations/{a}/live-session/notes", "reviewer", json=notes)["live_session"]
+    refs = ls["notes"]["evidence_refs"]
+    draft_l = ls["l_draft"]
+    run.check(
+        "interviewer notes become LS1-LS4 evidence",
+        sorted(refs) == ["LS1", "LS2", "LS3", "LS4"],
+        ", ".join(f"{k} {v}" for k, v in refs.items()),
+    )
+    run.check(
+        "live levels drafted from the live notes only",
+        {e["ref"] for e in draft_l["ownership"]["evidence"]} <= {refs["LS2"], refs["LS3"]}
+        and {e["ref"] for e in draft_l["learning"]["evidence"]} <= {refs["LS3"], refs["LS4"]},
+        f"L-Ownership {draft_l['ownership']['level']}, L-Learning {draft_l['learning']['level']}",
+    )
+    ls = run.call("POST", f"/evaluations/{a}/live-session/lock", "reviewer", json={})["live_session"]
+    l_learn = ls["l_locked"]["learning"]["level"]
+    run.check("live levels locked", ls["status"] == "locked")
+    run.call(
+        "POST", f"/evaluations/{a}/dimensions/ownership/decision", "reviewer", json={"action": "approve"}
+    )
+    ln = next(e["ref"] for e in bench["evidence_items"] if e["source"] == "learning_note")
+    run.check(
+        "final readiness can't move more than 1 level from the live level",
+        run.status(
+            "POST",
+            f"/evaluations/{a}/dimensions/learning/decision",
+            "reviewer",
+            json={"action": "override", "level": min(5, l_learn + 2), "add_evidence": [ln], "reason": "x"},
+        )
+        == 422,
+    )
+    run.call(
+        "POST",
+        f"/evaluations/{a}/dimensions/learning/decision",
+        "reviewer",
+        json={
+            "action": "override",
+            "level": min(5, l_learn + 1),
+            "add_evidence": [ln],
+            "reason": "The learning note's lesson matches what LS3 and LS4 show they did in the call.",
+        },
+    )
+    run.check(
+        "final = live level + 1, with a cited written item and a reason", True, f"{l_learn} → {l_learn + 1}"
+    )
+
+    # Candidate B has no live session yet: ad-hoc notes are refused, readiness stays unscored.
+    run.check(
+        "ad-hoc live notes are refused for the readiness assessment",
+        run.status(
+            "POST",
+            f"/evaluations/{b}/live-notes",
+            "reviewer",
+            json={"segment": "change", "question": "q", "answer_summary": "a", "dimension_tags": []},
+        )
+        == 409,
+    )
+    bench_b = run.call("GET", f"/review/{b}", "reviewer")
+    for d in bench_b["dimensions"]:
+        if d["dimension"] in READINESS_DIMENSIONS:
+            body = (
+                {"action": "approve"}
+                if d["proposed_status"] == "insufficient_evidence"
+                else {
+                    "action": "override",
+                    "status": "insufficient_evidence",
+                    "reason": "No live session held yet; readiness can't be scored from written work alone.",
+                }
+            )
+            run.call("POST", f"/evaluations/{b}/dimensions/{d['dimension']}/decision", "reviewer", json=body)
+
     technical = [d for d in bench["dimensions"] if d["dimension"] in DIMENSIONS]
     scored = [d for d in technical if d["proposed_status"] == "scored"]
     target = scored[0] if scored else technical[0]
@@ -386,7 +502,7 @@ def main() -> int:
         json={
             "action": "override",
             "level": new_level,
-            "add_evidence": [note["evidence_ref"]],
+            "add_evidence": [refs["LS3"]],
             "reason": "Live session answer changed my read of this dimension.",
         },
     )
@@ -395,20 +511,6 @@ def main() -> int:
         run.status("POST", f"/evaluations/{a}/approve", "reviewer") == 409,
     )
     for eid, skip in ((a, dim), (b, None)):
-        for d in READINESS_DIMENSIONS:
-            run.call(
-                "POST",
-                f"/evaluations/{eid}/dimensions/{d}/decision",
-                "reviewer",
-                json={
-                    "action": "override",
-                    "status": "scored",
-                    "level": 3,
-                    "confidence": "medium",
-                    "add_evidence": [live[eid]["evidence_ref"]],
-                    "reason": "Live Step 3: ran the change, noticed the break and checked the output.",
-                },
-            )
         for d in DIMENSIONS:
             if d != skip:
                 run.call(

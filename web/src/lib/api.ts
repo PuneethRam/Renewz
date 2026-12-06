@@ -72,6 +72,22 @@ export async function api<T>(
   return data as T;
 }
 
+/** Download an authenticated file (the API needs the bearer token, so a plain link won't do). */
+export async function download(path: string, filename: string): Promise<void> {
+  const token = session.get();
+  const res = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.detail ?? res.statusText);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 // ---- response shapes (mirrors the FastAPI responses; generated types come with the OpenAPI step)
 
 export type Weights = Record<Dimension, number>;
@@ -257,6 +273,97 @@ export type LiveNote = {
   observed_level: number | null;
 };
 
+// ---- startup readiness M3: the live session
+
+export type LockedProposal = { status: ScoreStatus; level: number | null; confidence: Confidence; evidence: string[]; locked_at: string };
+export type LiveStepCode = "LS1" | "LS2" | "LS3" | "LS4";
+export type LiveStep = {
+  code: LiveStepCode;
+  segment: Segment;
+  title: string;
+  minutes: string;
+  feeds: ("ownership" | "learning")[];
+  read_out: string[];
+  note_down: string;
+  signs: Partial<Record<"weak" | "typical" | "strong", string>>;
+  paste_into_chat: string;
+  technical_problem: string;
+  probes: string;
+};
+export type LiveScript = {
+  kit: string;
+  script_version: string;
+  duration_minutes: number;
+  interviewer_rules: string[];
+  never_ask: string;
+  dont_write_down: string;
+  opening: string;
+  steps: LiveStep[];
+  next_month_file: { name: string; media_type: string; sha256: string };
+  next_month_key: string;
+};
+export type LiveLevel = {
+  status: ScoreStatus;
+  level: number | null;
+  confidence: Confidence;
+  evidence: { ref: string; note: string }[];
+  rationale: string;
+  limitations: string;
+  llm_call_id: string | null;
+};
+export type LockedLiveLevel = {
+  status: ScoreStatus;
+  level: number | null;
+  confidence: Confidence;
+  evidence: string[];
+  changed_from_draft: boolean;
+  reason: string | null;
+};
+export type YesPartlyNo = "yes" | "partly" | "no";
+export type LiveNotes = {
+  step1: { user_named: string; top_asks: string; northwind_mentioned: "yes" | "no" | null };
+  step2: { shown: string; where_looked: string; found_in_code: YesPartlyNo; unverified_claims: string };
+  step3: {
+    ran_on_new_file: "yes" | "no" | "technical_problem";
+    what_broke: string;
+    other_noticed: string;
+    enterprise_decision: string;
+    checked_after: YesPartlyNo | null;
+    ai_use: string;
+    tell_head_of_product: string;
+  };
+  step4: { differently: string; bq_example: string };
+  timing: string;
+  technical_problem: string;
+};
+export type ReviewerLiveSession = {
+  status: "not_started" | "prepared" | "notes_recorded" | "locked";
+  available: boolean;
+  blocker: string | null;
+  ownership_locked: LockedProposal | null;
+  row_choices: Record<string, string> | null;
+  id?: string;
+  kit?: string;
+  kit_sha256?: string;
+  learning_locked?: LockedProposal;
+  step2?: {
+    row: number;
+    rule: 1 | 2 | 3;
+    rule_text: string;
+    sentence: string;
+    reason: string;
+    source: "ai" | "fallback" | "reviewer";
+    llm_call_id: string | null;
+    excluded_rows: number[];
+  };
+  script?: LiveScript;
+  notes?: (LiveNotes & { evidence_refs: Record<LiveStepCode, string> }) | null;
+  notes_recorded_at?: string | null;
+  l_draft?: Record<"ownership" | "learning", LiveLevel> | null;
+  l_locked?: Record<"ownership" | "learning", LockedLiveLevel> | null;
+  locked_at?: string | null;
+};
+
 export type Workbench = {
   id: string;
   status: EvaluationSummary["status"];
@@ -270,6 +377,7 @@ export type Workbench = {
   evidence_items: EvidenceItem[];
   live_notes: LiveNote[];
   feedback: ReviewerFeedback;
+  live_session: ReviewerLiveSession;
   overrides: Override[];
   verification_guide: Record<Segment, string>;
   identity: null | { name: string; email: string; repo_url: string };

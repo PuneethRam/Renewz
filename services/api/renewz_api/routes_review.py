@@ -9,10 +9,10 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from renewz_api.deps import ANY_MEMBER, EMPLOYER_ADMIN, Db, Llm, Queue, User, require_member
-from renewz_core import audit, feedback, reports, review
+from renewz_core import audit, feedback, live_session, reports, review
 from renewz_core import evaluations as evs
 from renewz_core import models as m
 from renewz_core import roles as roles_svc
@@ -93,6 +93,66 @@ def retry_feedback(evaluation_id: uuid.UUID, db: Db, user: User, queue: Queue) -
     rnd = feedback.retry(db, ev, reviewer_id=user.id)
     db.commit()
     queue.feedback(rnd.id)
+    return review.workbench_view(db, ev)
+
+
+@router.post("/evaluations/{evaluation_id}/live-session/prepare")
+def prepare_live_session(evaluation_id: uuid.UUID, db: Db, user: User, gateway: Llm) -> dict:
+    """Lock the written-work Learning proposal and choose the Step 2 row (AI suggestion)."""
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    live_session.prepare(db, ev, gateway, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.put("/evaluations/{evaluation_id}/live-session/step2")
+def set_step2_row(evaluation_id: uuid.UUID, body: live_session.Step2Input, db: Db, user: User) -> dict:
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    live_session.set_step2(db, ev, body, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.get("/evaluations/{evaluation_id}/live-session/next-month-file")
+def next_month_file(evaluation_id: uuid.UUID, db: Db, user: User) -> Response:
+    """The Step 3 data file, for the interviewer to paste into the call. Never in the candidate portal."""
+    ev, org_id = _evaluation(db, user, evaluation_id, REVIEWERS)
+    name, media_type, data = live_session.next_month_file(db, ev)
+    audit.record(
+        db, action="live_session.file_downloaded", entity="evaluation", entity_id=ev.id,
+        org_id=org_id, actor_id=user.id,
+    )  # fmt: skip
+    db.commit()
+    return Response(
+        data, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )
+
+
+@router.post("/evaluations/{evaluation_id}/live-session/notes")
+def record_live_notes(
+    evaluation_id: uuid.UUID, body: live_session.LiveNotesInput, db: Db, user: User, gateway: Llm
+) -> dict:
+    """Store the interviewer's notes as LS1-LS4 evidence and draft the live levels from them."""
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    live_session.record_notes(db, ev, body, gateway, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.post("/evaluations/{evaluation_id}/live-session/draft-scores")
+def redraft_live_scores(evaluation_id: uuid.UUID, db: Db, user: User, gateway: Llm) -> dict:
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    live_session.draft_scores(db, ev, gateway, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.post("/evaluations/{evaluation_id}/live-session/lock")
+def lock_live_scores(evaluation_id: uuid.UUID, body: live_session.LockInput, db: Db, user: User) -> dict:
+    """Lock the live levels; they become the readiness proposal for the final decision."""
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    live_session.lock(db, ev, body, reviewer_id=user.id)
+    db.commit()
     return review.workbench_view(db, ev)
 
 

@@ -3,7 +3,8 @@
 Rules under test (founder decision 2026-12-05, pilot kit v0.6.0):
 - the AI proposes written-work levels only, from the dimension's written sources, never `high`;
 - commit history and time logs are never shown to readiness scoring (no hours, no timestamps);
-- a readiness score can be approved as scored only with a cited live-session note;
+- a readiness score can be approved as scored only with a cited live-session note, from the
+  structured live session (ad-hoc notes are refused for framework 2.0.0);
 - readiness is never weighted and never changes the index;
 - reports show readiness first.
 """
@@ -20,6 +21,7 @@ from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.rules import FinalScore, weighted_index
 from tests.api_helpers import create_role, h
+from tests.live_helpers import close_feedback_round, lock_live, run_live_session
 from tests.test_pipeline import REPO, deps, only_evaluation, run_with  # noqa: F401  (deps is a fixture)
 
 pytestmark = pytest.mark.db
@@ -77,21 +79,6 @@ def decide(client, world, ev, dim, **body):
     return client.post(
         f"/evaluations/{ev.id}/dimensions/{dim}/decision", headers=h(world, "reviewer"), json=body
     )
-
-
-def live_note(client, world, ev, segment, tags, answer) -> str:
-    r = client.post(
-        f"/evaluations/{ev.id}/live-notes",
-        headers=h(world, "reviewer"),
-        json={
-            "segment": segment,
-            "question": "scripted step",
-            "answer_summary": answer,
-            "dimension_tags": tags,
-        },
-    )
-    assert r.status_code == 201, r.text
-    return r.json()["evidence_ref"]
 
 
 def test_pipeline_proposes_written_readiness_levels_without_timing_evidence(client, world, db, proposed):
@@ -158,24 +145,33 @@ def test_readiness_needs_a_cited_live_note_and_reports_come_first(client, world,
     r = decide(client, world, ev, "ownership", action="override", level=4, reason="Strong decisions note.")
     assert r.status_code == 422
 
-    ls2 = live_note(
-        client, world, ev, "debug", ["ownership"], "Opened dedupe() and counted export rows live: 7."
+    # Ad-hoc live notes are refused: live evidence comes from the structured session.
+    r = client.post(
+        f"/evaluations/{ev.id}/live-notes",
+        headers=h(world, "reviewer"),
+        json={"segment": "debug", "question": "q", "answer_summary": "a", "dimension_tags": ["ownership"]},
     )
-    ls3 = live_note(
-        client, world, ev, "change", ["ownership", "learning"], "Ran it on the new file; mapped tier."
+    assert r.status_code == 409 and "structured live session" in r.text
+
+    close_feedback_round(client, world, db, ev)
+    wb = run_live_session(client, world, ev)
+    ls3, ls4 = (wb["live_session"]["notes"]["evidence_refs"][c] for c in ("LS3", "LS4"))
+    lock_live(client, world, ev)
+    dn = db.scalar(
+        select(m.EvidenceItem.ref).where(
+            m.EvidenceItem.evaluation_id == ev.id, m.EvidenceItem.source == "decision_notes"
+        )
     )
-    ls4 = live_note(client, world, ev, "defend", ["learning"], "Would check headers of any new file first.")
 
     r = decide(
-        client, world, ev, "ownership", action="override", level=4, add_evidence=[ls2, ls3],
-        reason="LS2 independent hand count; LS3 noticed the renamed column and fixed it at the mapping.",
+        client, world, ev, "ownership", action="override", level=4, add_evidence=[dn],
+        reason="LS2 independent hand count, and the decisions note's ranking choice she explained in LS2.",
     )  # fmt: skip
     assert r.status_code == 200, r.text
-    r = decide(
-        client, world, ev, "learning", action="override", status="scored", level=3, confidence="medium",
-        add_evidence=[ls3, ls4], reason="LS3 adapted and explained; LS4 names a specific lesson.",
-    )  # fmt: skip
+    r = decide(client, world, ev, "learning", action="approve")
     assert r.status_code == 200, r.text
+    learning = next(d for d in r.json()["dimensions"] if d["dimension"] == "learning")
+    assert {e["ref"] for e in learning["evidence"]} == {ls3, ls4}  # the locked live level and its notes
 
     # Every dimension, readiness included, must be decided before approval.
     r = client.post(f"/evaluations/{ev.id}/approve", headers=h(world, "reviewer"))

@@ -198,14 +198,15 @@ def _evidence(session: Session, ev: m.Evaluation) -> list[m.EvidenceItem]:
     return sorted(rows, key=lambda e: int(e.ref[1:]))
 
 
-def _ownership_snapshot(session: Session, ev: m.Evaluation, now: datetime) -> dict:
+def proposal_snapshot(session: Session, ev: m.Evaluation, dimension: str, now: datetime) -> dict:
+    """The current written-work proposal for a readiness dimension, frozen as it is now."""
     s = session.scalar(
         select(m.DimensionScore).where(
-            m.DimensionScore.evaluation_id == ev.id, m.DimensionScore.dimension == "ownership"
+            m.DimensionScore.evaluation_id == ev.id, m.DimensionScore.dimension == dimension
         )
     )
     if s is None:
-        raise Conflict("this evaluation has no written-work Ownership proposal to lock")
+        raise Conflict(f"this evaluation has no written-work {dimension} proposal to lock")
     refs = {e.id: e.ref for e in _evidence(session, ev)}
     cites = session.scalars(select(m.DimensionEvidence).where(m.DimensionEvidence.dimension_score_id == s.id))
     return {
@@ -250,7 +251,7 @@ def draft(
         rnd = m.FeedbackRound(
             evaluation_id=ev.id,
             status="drafted",
-            ownership_locked=_ownership_snapshot(session, ev, now),
+            ownership_locked=proposal_snapshot(session, ev, "ownership", now),
             drafted_by=reviewer_id,
             part1_commit_sha=sub.repo_commit_sha,
         )
@@ -393,6 +394,8 @@ def retry(session: Session, ev: m.Evaluation, *, reviewer_id: uuid.UUID) -> m.Fe
     rnd = _require_round(session, ev)
     if rnd.status != "failed":
         raise Conflict(f"the feedback round is {rnd.status}; only a failed round can be retried")
+    if session.scalar(select(m.LiveSession.id).where(m.LiveSession.evaluation_id == ev.id)):
+        raise Conflict("the live session is prepared and written Learning is locked; it can't be re-proposed")
     rnd.status, rnd.status_detail = "replied", None
     session.flush()
     audit.record(
