@@ -78,10 +78,11 @@ def _evaluation(db, cfg, org):
 
 def test_content_sync_is_idempotent(db):
     first = sync_content(db)
-    assert "framework@1.0.0" in first.created and len(first.created) == 7
+    assert {"framework@1.0.0", "framework@2.0.0", "TWF-1@1.0.0"} <= set(first.created)
+    assert len(first.created) == 10
     second = sync_content(db)
-    assert second.created == [] and len(second.unchanged) == 7
-    assert db.scalar(select(text("count(*)")).select_from(m.FollowupQuestion.__table__)) == 26
+    assert second.created == [] and len(second.unchanged) == 10
+    assert db.scalar(select(text("count(*)")).select_from(m.FollowupQuestion.__table__)) == 34
 
 
 def test_editing_published_content_is_refused(db, tmp_path):

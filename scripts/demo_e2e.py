@@ -10,7 +10,7 @@ opened afterwards.
 .venv/bin/python scripts/demo_e2e.py --api http://localhost:8300
 
 The sample submission repo defaults to this repository: it is public and small, not a real
-FSE-1 solution, so scores exercise the pipeline rather than calibrate it.
+Trackwise solution, so scores exercise the pipeline rather than calibrate it.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-from renewz_core import DIMENSIONS
+from renewz_core import DIMENSIONS, READINESS_DIMENSIONS
 
 JD = """Full-Stack Engineer, 40-person B2B health-tech startup in Bengaluru.
 
@@ -163,7 +163,7 @@ def main() -> int:
         bool(options),
         ", ".join(f"{o['code']}@{o['version']}" for o in options),
     )
-    chosen = next((o for o in options if o["code"] == "FSE-1"), options[0])
+    chosen = next((o for o in options if o["code"] == "TWF-2"), options[0])
     cfg = run.call(
         "PUT",
         f"/roles/{rid}/assignment",
@@ -269,24 +269,36 @@ def main() -> int:
         "workbench is anonymous before approval",
         bench["identity"] is None and names[0] not in json.dumps(bench),
     )
-    note = run.call(
-        "POST",
-        f"/evaluations/{a}/live-notes",
-        "reviewer",
-        expect=201,
-        json={
-            "segment": "explain",
-            "question": "Where is the double-booking guarantee enforced?",
-            "answer_summary": "Walked through the unique constraint and the row lock; showed the migration.",
-            "dimension_tags": ["technical_judgment"],
-            "observed_level": 4,
-        },
-    )
+    live = {}
+    for eid in evals:
+        live[eid] = run.call(
+            "POST",
+            f"/evaluations/{eid}/live-notes",
+            "reviewer",
+            expect=201,
+            json={
+                "segment": "change",
+                "question": "Step 3: Enterprise renewals first; next month's file renames plan to tier.",
+                "answer_summary": "Ran it on the new file, saw the plan column missing, mapped tier at the "
+                "loader and re-checked the top three against the file. Said smaller customers' asks drop.",
+                "dimension_tags": ["ownership", "learning", "technical_judgment"],
+                "observed_level": 4,
+            },
+        )
+    note = live[a]
     run.check(
         "live note becomes citable evidence", note["evidence_ref"].startswith("E"), note["evidence_ref"]
     )
-    scored = [d for d in bench["dimensions"] if d["proposed_status"] == "scored"]
-    target = scored[0] if scored else bench["dimensions"][0]
+    run.check(
+        "readiness: the written-work proposal alone cannot be approved",
+        run.status(
+            "POST", f"/evaluations/{a}/dimensions/ownership/decision", "reviewer", json={"action": "approve"}
+        )
+        == 422,
+    )
+    technical = [d for d in bench["dimensions"] if d["dimension"] in DIMENSIONS]
+    scored = [d for d in technical if d["proposed_status"] == "scored"]
+    target = scored[0] if scored else technical[0]
     dim = target["dimension"]
     new_level = 2 if target.get("proposed_level") != 2 else 3
     run.check(
@@ -315,6 +327,20 @@ def main() -> int:
         run.status("POST", f"/evaluations/{a}/approve", "reviewer") == 409,
     )
     for eid, skip in ((a, dim), (b, None)):
+        for d in READINESS_DIMENSIONS:
+            run.call(
+                "POST",
+                f"/evaluations/{eid}/dimensions/{d}/decision",
+                "reviewer",
+                json={
+                    "action": "override",
+                    "status": "scored",
+                    "level": 3,
+                    "confidence": "medium",
+                    "add_evidence": [live[eid]["evidence_ref"]],
+                    "reason": "Live Step 3: ran the change, noticed the break and checked the output.",
+                },
+            )
         for d in DIMENSIONS:
             if d != skip:
                 run.call(
@@ -336,6 +362,15 @@ def main() -> int:
     # 6. reports
     rep = run.call("GET", f"/reports/{a}", "admin")
     prof = {p["dimension"]: p for p in rep["profile"]}
+    run.check(
+        "report: startup readiness first, with live evidence, outside the index",
+        [p["dimension"] for p in rep.get("readiness") or []] == list(READINESS_DIMENSIONS)
+        and all(
+            any(e["source"] == "live_verification" for e in p["evidence"]) and "weight" not in p
+            for p in rep["readiness"]
+        ),
+        ", ".join(f"{p['name']} {p['level']}" for p in rep.get("readiness") or []),
+    )
     run.check(
         "report: six-dimension profile, index and versions",
         list(prof) == list(DIMENSIONS) and rep["versions"]["rubric"] and rep["versions"]["models"],

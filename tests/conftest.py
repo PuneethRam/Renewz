@@ -44,4 +44,15 @@ def db(db_engine):
         trans.rollback()
 
 
+@pytest.fixture
+def legacy_framework(monkeypatch):
+    """New role configurations use framework 1.0.0 (six technical dimensions, FSE/APE library).
+
+    Evaluations created on 1.0.0 must keep working after 2.0.0 became current.
+    """
+    from renewz_core import roles
+
+    monkeypatch.setattr(roles, "CURRENT_FRAMEWORK", "1.0.0")
+
+
 from tests.api_helpers import client, mock_provider, queue, world  # noqa: E402, F401  (shared API fixtures)

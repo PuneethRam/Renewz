@@ -42,8 +42,12 @@ def test_guard_catches_process_execution(tmp_path):
         bad_dir.rmdir()
 
 
-def test_dimension_enum_has_exactly_six_and_no_d7():
+def test_dimension_enum_is_readiness_then_technical_and_has_no_trait_scores():
+    # Founder decision 2026-12-05: ownership and learning are scored observed behaviours.
+    # Personality and work-style traits stay unscored.
     assert list(m.DimensionEnum.enums) == [
+        "ownership",
+        "learning",
         "problem_solving",
         "product_intelligence",
         "ai_leverage",
@@ -51,10 +55,19 @@ def test_dimension_enum_has_exactly_six_and_no_d7():
         "execution",
         "communication",
     ]
+    banned = ("work_style", "personality", "attitude", "trait", "generation", "dimension_7")
+    assert not any(b in v for v in m.DimensionEnum.enums for b in banned)
+
+
+def test_weights_check_covers_the_technical_dimensions_only():
+    assert "ownership" not in m.WEIGHTS_CHECK and "learning" not in m.WEIGHTS_CHECK
 
 
 def test_no_reject_ranking_or_cutoff_columns_anywhere():
-    banned = ("reject", "rank", "percentile", "cutoff", "cut_off", "threshold", "work_style", "personality")
+    banned = (
+        "reject", "rank", "percentile", "cutoff", "cut_off", "threshold", "work_style", "personality",
+        "hours", "reply_speed", "response_time", "birth", "candidate_age",
+    )  # fmt: skip
     for table in m.Base.metadata.tables.values():
         for col in table.columns:
             assert not any(b in col.name for b in banned), f"{table.name}.{col.name}"

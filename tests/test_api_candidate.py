@@ -10,7 +10,7 @@ from sqlalchemy import select
 from renewz_core import models as m
 from tests.api_helpers import invite, ready_role
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("legacy_framework")]
 
 WRITEUP = "I scoped the MVP to the core flow, wrote DECISIONS.md and logged AI use in AI_USAGE.md."
 

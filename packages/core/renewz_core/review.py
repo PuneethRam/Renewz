@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from renewz_core import DIMENSIONS, audit, evaluations
+from renewz_core import SCORED_DIMENSIONS, audit, evaluations
 from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.errors import Conflict, Invalid, NotFound
@@ -58,14 +58,14 @@ class LiveNoteInput(BaseModel):
     answer_summary: str = Field(min_length=1, max_length=8000)
     evidence_pointer: str | None = Field(default=None, max_length=500)
     hints: str | None = Field(default=None, max_length=2000)
-    dimension_tags: list[str] = Field(default_factory=list, max_length=6)
+    dimension_tags: list[str] = Field(default_factory=list, max_length=8)
     observed_level: int | None = Field(default=None, ge=1, le=5)
     contradicts_submission: bool = False
     contradiction_detail: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
     def _check(self) -> LiveNoteInput:
-        unknown = [d for d in self.dimension_tags if d not in DIMENSIONS]
+        unknown = [d for d in self.dimension_tags if d not in SCORED_DIMENSIONS]
         if unknown:
             raise ValueError(f"unknown dimensions: {', '.join(unknown)}")
         if self.contradicts_submission and not (self.contradiction_detail or "").strip():
@@ -93,7 +93,7 @@ def _require_reviewable(session: Session, ev: m.Evaluation) -> None:
 
 
 def _score(session: Session, ev: m.Evaluation, dimension: str) -> m.DimensionScore:
-    if dimension not in DIMENSIONS:
+    if dimension not in SCORED_DIMENSIONS:
         raise NotFound("unknown dimension")
     s = session.scalar(
         select(m.DimensionScore).where(
@@ -188,6 +188,13 @@ def decide(
         errors.append("a scored dimension needs a level")
     if new_status == "scored" and not final_ids:
         errors.append("a scored dimension needs at least one cited evidence item")
+    needs_live = fw.is_readiness(dimension) and fw.readiness_policy.final_needs_live_evidence
+    if new_status == "scored" and needs_live:
+        if not any(e.source == "live_verification" for e in by_ref.values() if e.id in final_ids):
+            errors.append(
+                f"a scored {fw.readiness(dimension).name} level needs at least one cited live-session note; "
+                "the automatic proposal is from written work only"
+            )
     if new_conf == "high":
         final_items = [e for e in by_ref.values() if e.id in final_ids]
         if not high_confidence_allowed([EvidenceRef(e.source) for e in final_items], fw.confidence):
@@ -327,13 +334,11 @@ def approve(
     _require_reviewable(session, ev)
     now = now or datetime.now(UTC)
     scores = list(session.scalars(select(m.DimensionScore).where(m.DimensionScore.evaluation_id == ev.id)))
-    pending = sorted(
-        {d for d in DIMENSIONS} - {s.dimension for s in scores if s.decision != "pending"},
-        key=DIMENSIONS.index,
-    )
+    fw = load_framework(ev.framework_version)
+    decided = {s.dimension for s in scores if s.decision != "pending"}
+    pending = [d for d in fw.scored_dimensions if d not in decided]
     if pending:
         raise Conflict(f"decide every dimension first; still pending: {', '.join(pending)}")
-    fw = load_framework(ev.framework_version)
     cfg = session.get(m.RoleConfigVersion, ev.role_config_id)
     idx = weighted_index(
         [FinalScore(s.dimension, s.final_status, s.final_level, s.final_confidence) for s in scores],

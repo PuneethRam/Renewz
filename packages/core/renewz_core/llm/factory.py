@@ -65,6 +65,8 @@ _MOCK_SOURCES: dict[str, tuple[str, ...]] = {
     "technical_judgment": ("code", "tests", "decision_notes"),
     "execution": ("commit_history", "readme", "tests", "time_log"),
     "communication": ("readme", "decision_notes", "followup_answers"),
+    "ownership": ("decision_notes", "followup_answers", "readme", "tests"),
+    "learning": ("feedback_replies", "revision_diff", "learning_note"),
 }
 _EVIDENCE_LINE = re.compile(r"^\[(E\d+)\] source=(\w+)", re.M)
 
@@ -95,7 +97,11 @@ def mock_dimension_score(_purpose: str, prompt: str, _schema: dict[str, Any]) ->
     }
 
 
-MOCK_RESPONDERS = {"role_config_draft": mock_role_config_draft, "dimension_score": mock_dimension_score}
+MOCK_RESPONDERS = {
+    "role_config_draft": mock_role_config_draft,
+    "dimension_score": mock_dimension_score,
+    "readiness_score": mock_dimension_score,
+}
 
 
 def build_gateway(settings: Settings) -> Gateway:

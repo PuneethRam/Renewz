@@ -29,14 +29,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from renewz_core import DIMENSIONS
+from renewz_core import DIMENSIONS, SCORED_DIMENSIONS
 
 
 def _enum(name: str, *values: str) -> Enum:
     return Enum(*values, name=name)
 
 
-DimensionEnum = _enum("dimension", *DIMENSIONS)
+DimensionEnum = _enum("dimension", *SCORED_DIMENSIONS)
 ConfidenceEnum = _enum("confidence", "low", "medium", "high")
 ScoreStatusEnum = _enum("score_status", "scored", "insufficient_evidence")
 RoleKeyEnum = _enum("role_key", "ai_product_engineer", "full_stack_engineer")
@@ -52,6 +52,9 @@ EvidenceSourceEnum = _enum(
     "product_artifacts",
     "live_verification",
     "followup_answers",
+    "feedback_replies",
+    "revision_diff",
+    "learning_note",
 )
 
 

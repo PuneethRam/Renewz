@@ -1,0 +1,54 @@
+id,submitted_at,customer,plan,channel,feedback
+1,2026-10-01,Brightline Studio,Pro,email,Is there any way to export timesheets to Excel? Our finance team retypes everything every month.
+2,2026-10-02,Kolar & Sons,Free,in-app,Dark mode please!! My eyes at night.
+3,2026-10-02,Northwind Agency,Enterprise,call,We need SSO with Okta before we can roll this out to the other 400 people.
+4,2026-10-03,Pixelmint,Pro,in-app,Dashboard takes 10+ seconds to load when I pick 'last 12 months'.
+5,2026-10-04,Harbour Creative,Pro,email,I want to download all our hours as a CSV so we can do our own reports.
+6,2026-10-05,Juniper Labs,Free,in-app,dark theme would be nice
+7,2026-10-05,Oakridge Partners,enterprise,call,SAML single sign-on is a blocker for our security review.
+8,2026-10-06,Moss & Field,Pro,in-app,Love the new timer. No complaints.
+9,2026-10-01,Brightline Studio,Pro,email,Is there any way to export timesheets to Excel? Our finance team retypes everything every month.
+10,2026-10-08,Tandem Works,Free,in-app,
+11,2026-10-08,Quarry Digital,Pro,email,Getting data out is painful. We need the raw entries in a spreadsheet for invoicing.
+12,2026-10-09,Lumen Health Comms,Enterprise,call,Our IT team will only approve tools that support SSO (Azure AD).
+13,2026-10-10,Kite Collective,Free,in-app,Please add a dark mode.
+14,2026-10-11,Pixelmint,Pro,email,Reports page is really slow again today.
+15,2026-10-12,Fernhill Design,Pro,in-app,Mobile app? I log time on site and the website is tiny on my phone.
+16,2026-10-12,Ostrava Media,Free,in-app,Too many emails. Can I get one daily summary instead of an email per entry?
+17,2026-10-13,Northwind Agency,Enterprise ,call,Still waiting on SSO. This is holding up our contract renewal in December.
+18,2026-10-14,Harbour Creative,Pro,email,Export to Xero or QuickBooks would save us hours.
+19,2026-10-05,Juniper Labs,Free,in-app,dark theme would be nice
+20,16/10/2026,Sol y Sombra Estudio,Pro,email,¿Se pueden exportar las horas a Excel? Lo necesitamos para facturar.
+21,2026-10-17,Copperleaf,Free,in-app,Night mode for the app pls
+22,2026-10-18,Bluebird PR,Pro,call,Login loop on Safari - I enter my password and it sends me back to the login page.
+23,2026-10-18,Moss & Field,Pro,in-app,The weekly chart shows Sunday's hours under Monday.
+24,2026-10-19,Fernhill Design,Pro,email,Following up on the phone app request. Please call me back on +44 7700 900123 or email dana@fernhilldesign.example — we'd pay more for an iOS app.
+25,2026-10-20,Quarry Digital,Pro,email,Can we get a report of hours per client per month that I can send to our accountants? A file would be fine.
+26,2026-10-21,Weld Studio,Free,in-app,Your pricing jumped 40% at renewal with no warning. Not happy.
+27,2026-10-22,Kolar & Sons,Free,in-app,Dark mode please! My eyes hurt at night.
+28,2026-10-23,Tandem Works,Free,in-app,   
+29,2026-10-24,Arden Consulting,ENTERPRISE,call,Need SSO + SCIM provisioning. Also audit logs.
+30,2026-10-25,Pixelmint,Pro,in-app,"Dashboard is slow. Like, really slow. 15 seconds."
+31,2026-10-26,Halcyon Events,Pro,email,"Three things, in order:
+1. ""Export"" to PDF for client sign-off (they won't log in).
+2. The mobile site is hard to use.
+3. Notifications are noisy, I get 20 a day."
+32,2026-10-27,Grünwald Agentur,Enterprise,email,"Wir benötigen Single Sign-On (SAML), sonst kann unsere IT das Tool nicht freigeben."
+33,2026-10-27,Kite Collective,Free,in-app,darkmode?
+34,28/10/2026,Bluebird PR,Pro,email,Still can't log in on Safari.
+35,2026-10-29,Ostrava Media,Free,in-app,"Notification settings are confusing, I turned them off and still get emails."
+36,2026-10-30,Weld Studio,Free,in-app,"Great support from Priya, thanks!"
+37,2026-10-31,Fennel & Co,Pro,in-app,I'd love an Android app.
+38,2026-11-01,Arden Consulting,Enterprise,call,Exporting time data for our ERP every week is manual. API or scheduled export?
+39,2026-11-02,Copperleaf,Free,in-app,Dark mode!!!!
+40,2026-11-03,Pixelmint,Pro,email,"Reports still slow, 3rd time I'm writing about this."
+41,2026-11-04,Larch Studio,Free,in-app,Too expensive for a 3-person team.
+42,2026-11-05,Brightline Studio,Pro,email,Any update on Excel export? Happy to test a beta.
+43,2026-11-06,Mirror Lake Media,Free,in-app,Please add dark mode
+44,2026-11-07,Northwind Agency,Enterprise,email,"Dashboard is unusable for our 400-person workspace, 30s loads."
+45,2026-11-08,Juniper Labs,Free,in-app,Can you do weekly email digests instead of instant ones?
+46,2026-11-09,Fernhill Design,pro,in-app,Mobile timer would be a game changer.
+47,2026-11-10,Harbour Creative,Pro,email,"Harbour Creative here again, the CSV download would really help at month end."
+48,2026-11-11,Tallis & Grey,Enterprise,call,We'd like everything in a spreadsheet for the board pack each quarter.
+49,2026-11-12,Pebble Collective,Free,in-app,Dark mode.
+50,2026-11-13,Bluebird PR,Pro,in-app,"Safari login works now, thank you."

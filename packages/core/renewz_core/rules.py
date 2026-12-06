@@ -82,8 +82,9 @@ def weighted_index(
     """Weighted capability index to one decimal, with insufficient-evidence re-normalisation.
 
     The index is never shown without the dimension profile; callers must render both.
+    Only the six technical dimensions count: readiness scores are never weighted or folded in.
     """
-    scores = list(scores)
+    scores = [s for s in scores if s.dimension in DIMENSIONS]
     scored = [s for s in scores if s.status == "scored" and s.level is not None]
     weak = [s for s in scores if s.status == "insufficient_evidence" or s.confidence == "low"]
     flags: list[str] = []

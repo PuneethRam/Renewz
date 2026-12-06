@@ -6,8 +6,8 @@ import {
   api,
   type Confidence,
   DIMENSION_LABELS,
-  DIMENSIONS,
-  type Dimension,
+  SCORED_DIMENSIONS,
+  type ScoredDimension,
   type DimensionReview,
   type EvidenceItem,
   type ScoreStatus,
@@ -398,7 +398,7 @@ type LiveNoteBody = {
   question: string;
   answer_summary: string;
   hints?: string;
-  dimension_tags: Dimension[];
+  dimension_tags: ScoredDimension[];
   observed_level?: number;
   contradicts_submission: boolean;
   contradiction_detail?: string;
@@ -409,7 +409,7 @@ function LiveNoteForm({ onSubmit }: { onSubmit: (body: LiveNoteBody) => void }) 
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [hints, setHints] = useState("");
-  const [tags, setTags] = useState<Dimension[]>([]);
+  const [tags, setTags] = useState<ScoredDimension[]>([]);
   const [observed, setObserved] = useState("");
   const [contradicts, setContradicts] = useState(false);
   const [detail, setDetail] = useState("");
@@ -468,7 +468,7 @@ function LiveNoteForm({ onSubmit }: { onSubmit: (body: LiveNoteBody) => void }) 
       <label>Hints given (optional)</label>
       <input type="text" value={hints} onChange={(e) => setHints(e.target.value)} />
       <label>Dimensions this informs</label>
-      {DIMENSIONS.map((d) => (
+      {SCORED_DIMENSIONS.map((d) => (
         <label key={d} className="inline">
           <input
             type="checkbox"

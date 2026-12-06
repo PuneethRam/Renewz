@@ -24,7 +24,7 @@ from renewz_worker.pipeline import PipelineDeps, run
 from tests.api_helpers import create_role, h
 from tests.sample_repo import COMMITS, FAKE_AWS_KEY, tarball
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("legacy_framework")]
 
 REPO = "https://github.com/asharao/carewell"
 

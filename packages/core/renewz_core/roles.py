@@ -27,7 +27,7 @@ from renewz_core.prompts import ROLE_CONFIG_DRAFT, ensure_prompt_version
 from renewz_core.rules import validate_weights
 from renewz_core.settings import Settings
 
-CURRENT_FRAMEWORK = "1.0.0"
+CURRENT_FRAMEWORK = "2.0.0"
 SUBFOCUS_MAX_CHARS = 200
 
 

@@ -1,0 +1,150 @@
+# TWF-2@1.0.0 — the approved startup-readiness pilot brief (REN-7 pilot kit v0.6.0). Frozen once published.
+# Data file: files/1.0.0/trackwise-feedback.csv (sha256 77dcbde329ce2b93a5581cd9bf13dd5efeb5c8ec18a2608154ef408adb4005a4).
+code: TWF-2
+version: 1.0.0
+framework_version: 2.0.0
+rubric_version: 1.0.0
+source: REN-7#document-pilot-kit@0.6.0
+role_key: full_stack_engineer
+title: 'Trackwise: customer feedback'
+time_box_minutes: 40
+primary_signals:
+- problem_solving
+- technical_judgment
+- execution
+brief_md: '# Trackwise: customer feedback
+
+
+  Trackwise is a small time-tracking product for agencies and studios. It has Free, Pro and Enterprise plans.
+
+
+  Our customer success team collects feedback from email, calls and the in-app widget, and pastes it into a shared
+  sheet. Attached is last month''s export: `trackwise-feedback.csv`, 50 rows.
+
+
+  Our head of product said this in a planning meeting last week:
+
+
+  *"I read that sheet every month and I still can''t tell what customers are actually asking for."*
+
+
+  **Build the first version of something that helps.**
+
+
+  Use any language, framework and AI tools you like. A usable first version is more valuable to us than a complete
+  one. Plan for about 30 minutes of building and about 10 minutes for your decisions note.
+
+
+  ### How this assessment works
+
+  About 90 minutes of your time in total, never more than 2 hours:
+
+
+  | Part | Your time | When |
+
+  |---|---|---|
+
+  | 1. Build a first version and write the decisions note | about 40 minutes | one sitting, any time in your invite
+  window |
+
+  | 2. Respond to three review comments | about 20 minutes | within 48 hours of receiving them, at any time that
+  suits you |
+
+  | 3. A live session about your work | 30 minutes | a video call scheduled with you |
+
+
+  - **Stop at about 40 minutes in Part 1**, even if it isn''t finished. An unfinished, working version with a clear
+  note about what you''d do next is exactly what we want. Going over the time earns no extra credit.
+
+  - **The brief is short on purpose.** If something is unclear, decide what you think is right and write it down.
+  If you ask us, we''ll reply with exactly that.
+
+  - **AI tools are allowed.** Say how you used them in the "How I used AI" section. Using AI won''t count against
+  you, and not using it won''t either. The dataset is fictional, but treat it as real customer data.
+
+  - **What we look at:** the decisions you make where the brief is unclear, what you cut and why, how you check
+  your own work, how you respond to feedback, and, in the live session, how you show and change your own work.
+
+  - **What we never look at:** when you work, how many hours you put in, how fast you reply inside the 48-hour window,
+  your writing style or grammar, how fast you type or talk, your accent, or whether your camera is on. No personality
+  tests, no recording, no face, voice or emotion analysis.
+
+
+  ### Submit for Part 1
+
+  1. A GitHub repository link with a short README on how to run it. We pin the commit you submit. In Part 2, add
+  new commits on top and don''t rewrite history (no force-push, rebase or amend), so we can see what changed.
+
+  2. **What your tool shows for the provided CSV**, pasted into the README. We read your code but never run it,
+  so this is how we see what it does.
+
+  3. Your decisions note, in the four boxes on the submission page: what you assumed (and what you''d have asked),
+  what you cut and why, risks and what you''d check before shipping, and what you''d do next.
+
+  4. "How I used AI" and a rough time log, in the write-up box. The time log is never scored; it only checks whether
+  this really takes about 90 minutes.
+
+  '
+rubric:
+  problem_solving:
+    L2: Groups feedback, but the method miscounts on the provided data (duplicates, blank rows, mixed-case plans)
+      without noticing.
+    L3: Inspects the data first; handles the main mess; states how themes are grouped and ranked.
+    L5: Notices the ranking method changes the answer (keyword count, meaning, plan weighting) and chooses deliberately,
+      with the trade-off stated.
+  product_intelligence:
+    L2: A generic dashboard with no stated user or decision it supports.
+    L3: Names the head of product as the user and shows top asks with quotes they can use in planning.
+    L5: Designs for the planning decision, separates requests from bugs and praise, and surfaces the time-sensitive
+      Enterprise renewal signal.
+  ai_leverage:
+    L2: Sends customer text to a model unmentioned, or trusts model labels unchecked.
+    L3: Makes an explicit choice about AI on customer text; masks personal data or flags the risk; spot-checks labels.
+    L5: Compares AI and non-AI classification on this data with a stated check, and names cost, privacy and consistency
+      trade-offs.
+  technical_judgment:
+    L2: Hard-coded to this one file; crashes on or silently drops the multi-line row.
+    L3: Re-runnable on next month's export; parses the CSV robustly; personal details handled.
+    L5: Fails loudly on schema changes (e.g. a renamed column), with a small test on the tricky rows.
+  execution:
+    L2: No output for the provided CSV, or the README cannot be followed.
+    L3: Working first version with its output pasted; README says how to run it and what is not done.
+    L5: A usable, checked first version inside about 40 minutes, with deliberate cuts written down.
+  communication:
+    L2: Decisions note restates what was built, not why.
+    L3: Decisions note states assumptions, cuts and risks clearly enough to act on.
+    L5: A head of product could act on the output and the note without asking a question.
+readiness_rubric:
+  ownership:
+    L2: One specific assumption, cut or risk about this data, but no stated user or ranking decision, or no sign
+      the counts were checked.
+    L3: States who it is for or how themes are ranked; sensible cuts with reasons; some sign the output was checked
+      against the CSV; duplicates or personal data flagged with a check.
+    L5: Explicit user and ranking decisions, a visible self-check (e.g. a hand count that matches), plus a non-obvious
+      risk handled, a definition of what "helps" means, or the Northwind renewal surfaced.
+  learning:
+    L2: Responds to the comments, but the gap fix special-cases one row or a reply has no reasoning.
+    L3: All three comments addressed; the fix works on the provided data; the learning note names a specific lesson.
+    L5: The gap fix reaches the cause and is applied to related cases unprompted; reasoned agreement or disagreement
+      on the pushback; a transferable lesson.
+followups:
+- What I assumed, and what I'd have asked
+- What I cut, and why
+- Risks, and what I'd check before shipping
+- What I'd do next
+followups_to_ask: 4
+verification:
+  explain: 'Step 1, "Show me what you built" (5 min): "Imagine I''m the head of product. Show me what your tool
+    tells me, in under 2 minutes." Then: who is it for, and what should they do differently after seeing it?'
+  debug: 'Step 2, "Prove one number" (8 min): "Pick your top theme. Show me how you know that number is right."
+    Then one row chosen in advance from their own output (e.g. a duplicate pair): "Show me what your tool did with
+    it, in the output and in the code."'
+  change: 'Step 3, "A new requirement" (12 min): read out "Enterprise renewals matter most this quarter. Put anything
+    an Enterprise customer is waiting on at the top." and share next month''s export, where `plan` is renamed `tier`
+    and a `region` column is added. They decide what to change and why, and run it if they can.'
+  defend: 'Step 4, "Looking back" (3 min): "From the feedback round or today, what''s one thing you''d do differently
+    next time?" Then: "Tell me about something you improved that nobody asked you to improve."'
+attachments:
+- name: trackwise-feedback.csv
+  media_type: text/csv
+  sha256: 77dcbde329ce2b93a5581cd9bf13dd5efeb5c8ec18a2608154ef408adb4005a4

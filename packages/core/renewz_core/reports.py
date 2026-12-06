@@ -15,7 +15,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from renewz_core import DIMENSIONS, review
+from renewz_core import DIMENSIONS, SCORED_DIMENSIONS, review
 from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.errors import Conflict, Invalid, NotFound
@@ -27,6 +27,11 @@ INDEX_NOTE = (
     "the same index can hide very different strengths."
 )
 TESTS_NOT_RUN = "Tests were read, not run. Nothing in the submission was executed."
+READINESS_NOTE = (
+    "Startup readiness: observed work behaviours in this assessment, each scored from cited evidence that "
+    "includes the live session, and approved by a reviewer. Not weighted and not part of the index. "
+    "Never based on personality, age, hours worked or reply speed."
+)
 
 
 def require_reportable(ev: m.Evaluation) -> None:
@@ -54,10 +59,8 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
     }
     overrides = review.overrides_view(session, ev)
 
-    profile = []
-    for dim in DIMENSIONS:
+    def entry(dim: str, name: str) -> dict:
         s = scores[dim]
-        d = fw.dimension(dim)
         cites = session.scalars(
             select(m.DimensionEvidence).where(m.DimensionEvidence.dimension_score_id == s.id)
         )
@@ -75,25 +78,24 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
             ),
             key=lambda e: int(e["ref"][1:]),
         )
-        profile.append(
-            {
-                "dimension": dim,
-                "name": d.name,
-                "weight": cfg.weights[dim],
-                "status": s.final_status,
-                "level": s.final_level,
-                "level_label": fw.scale[s.final_level]["label"] if s.final_level else None,
-                "confidence": s.final_confidence,
-                "decision": s.decision,
-                "rationale": s.proposed_rationale,
-                "limitations": s.limitations,
-                # one override can change several fields, each logged with the same reason
-                "review_reasons": list(
-                    dict.fromkeys(o["reason"] for o in overrides if o["dimension"] == dim)
-                ),
-                "evidence": evidence,
-            }
-        )
+        return {
+            "dimension": dim,
+            "name": name,
+            "status": s.final_status,
+            "level": s.final_level,
+            "level_label": fw.scale[s.final_level]["label"] if s.final_level else None,
+            "confidence": s.final_confidence,
+            "decision": s.decision,
+            "rationale": s.proposed_rationale,
+            "limitations": s.limitations,
+            # one override can change several fields, each logged with the same reason
+            "review_reasons": list(dict.fromkeys(o["reason"] for o in overrides if o["dimension"] == dim)),
+            "evidence": evidence,
+        }
+
+    # Startup readiness first (framework 2.0.0+): never weighted, never part of the index.
+    readiness = [entry(d.key, d.name) for d in fw.readiness_dimensions]
+    profile = [entry(dim, fw.dimension(dim).name) | {"weight": cfg.weights[dim]} for dim in DIMENSIONS]
 
     scored = [p for p in profile if p["status"] == "scored"]
     flags = session.scalars(select(m.Flag).where(m.Flag.evaluation_id == ev.id).order_by(m.Flag.created_at))
@@ -105,9 +107,10 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
             if p["status"] == "insufficient_evidence"
             else f"{p['confidence']} confidence",
         }
-        for p in profile
+        for p in readiness + profile
         if p["status"] == "insufficient_evidence" or p["confidence"] != "high"
     ]
+    scored_readiness = [p for p in readiness if p["status"] == "scored"]
     calls = session.scalars(
         select(m.LlmCall).where(m.LlmCall.evaluation_id == ev.id, m.LlmCall.status == "ok")
     )
@@ -137,9 +140,11 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
         "index_note": INDEX_NOTE,
         "index_renormalised": len(scored) < len(DIMENSIONS),
         "incomplete_evidence": "incomplete_evidence" in (ev.report_flags or []),
+        "readiness": readiness,
+        "readiness_note": READINESS_NOTE if readiness else None,
         "profile": profile,
-        "strengths": [p["name"] for p in scored if p["level"] >= STRENGTH_MIN],
-        "development_areas": [p["name"] for p in scored if p["level"] <= DEVELOPMENT_MAX],
+        "strengths": [p["name"] for p in scored_readiness + scored if p["level"] >= STRENGTH_MIN],
+        "development_areas": [p["name"] for p in scored_readiness + scored if p["level"] <= DEVELOPMENT_MAX],
         "verify_live": verify_live,
         "verification_guide": asg.verification,
         "flags": [{"kind": f.kind, "detail": f.detail} for f in flags],
@@ -152,7 +157,7 @@ def build(session: Session, ev: m.Evaluation, *, for_candidate: bool = False) ->
         report.pop("verification_guide")
         report.pop("live_notes")
         # A cited live note is an interviewer note too: say it was cited, not what it says.
-        for p in report["profile"]:
+        for p in report["readiness"] + report["profile"]:
             for e in p["evidence"]:
                 if e["source"] == "live_verification":
                     e.update(pointer=None, excerpt=None, note=None)
@@ -195,13 +200,14 @@ def compare(session: Session, role: m.JobRole, evaluation_ids: list[uuid.UUID]) 
                         "level": scores[d].final_level,
                         "confidence": scores[d].final_confidence,
                     }
-                    for d in DIMENSIONS
+                    for d in SCORED_DIMENSIONS
+                    if d in scores
                 },
             }
         )
     return {
         "role_id": role.id,
-        "dimensions": list(DIMENSIONS),
+        "dimensions": [d for d in SCORED_DIMENSIONS if any(d in c["dimensions"] for c in columns)],
         "order": "as requested; never sorted by score",
         "index_note": INDEX_NOTE,
         "columns": columns,

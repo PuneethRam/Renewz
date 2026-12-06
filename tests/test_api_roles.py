@@ -11,7 +11,7 @@ from renewz_core.content import load_framework
 from renewz_core.llm.factory import mock_role_config_draft
 from tests.api_helpers import create_role, h, invite, ready_role
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("legacy_framework")]
 APE_DEFAULTS = load_framework("1.0.0").roles["ai_product_engineer"].default_weights
 
 

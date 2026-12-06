@@ -77,9 +77,13 @@ export default function Compare({ params }: { params: Promise<{ id: string }> })
                 <td>{DIMENSION_LABELS[d]}</td>
                 {result.columns.map((c) => {
                   const s = c.dimensions[d];
+                  // Readiness is never weighted, so it has no weight to show.
+                  const weight = d in c.weights ? c.weights[d as keyof typeof c.weights] : null;
                   return (
                     <td key={c.evaluation_id}>
-                      {s.status === "scored" ? (
+                      {!s ? (
+                        <span className="muted">not assessed</span>
+                      ) : s.status === "scored" ? (
                         <>
                           <LevelBar level={s.level} /> {s.level}{" "}
                           <span className={`badge conf-${s.confidence}`}>{s.confidence}</span>
@@ -87,7 +91,7 @@ export default function Compare({ params }: { params: Promise<{ id: string }> })
                       ) : (
                         <span className="muted">insufficient evidence</span>
                       )}
-                      <div className="muted">weight {c.weights[d]}%</div>
+                      {weight !== null && <div className="muted">weight {weight}%</div>}
                     </td>
                   );
                 })}

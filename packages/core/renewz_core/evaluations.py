@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from renewz_core import DIMENSIONS, PIPELINE_VERSION, audit
+from renewz_core import PIPELINE_VERSION, READINESS_DIMENSIONS, SCORED_DIMENSIONS, audit
 from renewz_core import models as m
 from renewz_core.errors import Conflict, NotFound
 
@@ -172,7 +172,7 @@ def view(session: Session, ev: m.Evaluation) -> dict:
     scores = session.scalars(select(m.DimensionScore).where(m.DimensionScore.evaluation_id == ev.id))
     by_dim = {s.dimension: s for s in scores}
     dimensions = []
-    for dim in DIMENSIONS:
+    for dim in SCORED_DIMENSIONS:
         s = by_dim.get(dim)
         if s is None:
             continue
@@ -182,6 +182,7 @@ def view(session: Session, ev: m.Evaluation) -> dict:
         dimensions.append(
             {
                 "dimension": dim,
+                "group": "readiness" if dim in READINESS_DIMENSIONS else "technical",
                 "proposed_status": s.proposed_status,
                 "proposed_level": s.proposed_level,
                 "proposed_confidence": s.proposed_confidence,

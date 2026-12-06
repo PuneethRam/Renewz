@@ -13,7 +13,15 @@ export const DIMENSIONS = [
 ] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 
-export const DIMENSION_LABELS: Record<Dimension, string> = {
+// Startup readiness (framework 2.0.0): scored observed behaviours, never weighted, shown first.
+export const READINESS_DIMENSIONS = ["ownership", "learning"] as const;
+export type ReadinessDimension = (typeof READINESS_DIMENSIONS)[number];
+export const SCORED_DIMENSIONS = [...READINESS_DIMENSIONS, ...DIMENSIONS] as const;
+export type ScoredDimension = ReadinessDimension | Dimension;
+
+export const DIMENSION_LABELS: Record<ScoredDimension, string> = {
+  ownership: "Ownership",
+  learning: "Learning",
   problem_solving: "Problem solving",
   product_intelligence: "Product intelligence",
   ai_leverage: "AI leverage",
@@ -169,7 +177,8 @@ export type EvidenceItem = {
 };
 
 export type DimensionReview = {
-  dimension: Dimension;
+  dimension: ScoredDimension;
+  group?: "readiness" | "technical";
   proposed_status: ScoreStatus;
   proposed_level: number | null;
   proposed_confidence: Confidence;
@@ -183,7 +192,7 @@ export type DimensionReview = {
 };
 
 export type Override = {
-  dimension: Dimension;
+  dimension: ScoredDimension;
   field: string;
   from: string | null;
   to: string | null;
@@ -199,7 +208,7 @@ export type LiveNote = {
   answer_summary: string;
   evidence_pointer: string | null;
   hints: string | null;
-  dimension_tags: Dimension[];
+  dimension_tags: ScoredDimension[];
   observed_level: number | null;
 };
 
@@ -232,9 +241,9 @@ export type QueueRow = {
 };
 
 export type ReportDimension = {
-  dimension: Dimension;
+  dimension: ScoredDimension;
   name: string;
-  weight: number;
+  weight?: number; // technical dimensions only
   status: ScoreStatus;
   level: number | null;
   level_label: string | null;
@@ -258,10 +267,12 @@ export type Report = {
   index_note: string;
   index_renormalised: boolean;
   incomplete_evidence: boolean;
+  readiness?: ReportDimension[];
+  readiness_note?: string | null;
   profile: ReportDimension[];
   strengths: string[];
   development_areas: string[];
-  verify_live: { dimension: Dimension; name: string; why: string }[];
+  verify_live: { dimension: ScoredDimension; name: string; why: string }[];
   limitations: string[];
   // employer view only
   candidate?: { name: string; email: string; repo_url: string } | null;
@@ -273,7 +284,7 @@ export type Report = {
 
 export type CompareResult = {
   role_id: string;
-  dimensions: Dimension[];
+  dimensions: ScoredDimension[];
   index_note: string;
   columns: {
     evaluation_id: string;
@@ -283,6 +294,6 @@ export type CompareResult = {
     index: string | null;
     incomplete_evidence: boolean;
     flags: string[];
-    dimensions: Record<Dimension, { status: ScoreStatus; level: number | null; confidence: Confidence }>;
+    dimensions: Partial<Record<ScoredDimension, { status: ScoreStatus; level: number | null; confidence: Confidence }>>;
   }[];
 };

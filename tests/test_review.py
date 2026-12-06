@@ -16,7 +16,7 @@ from renewz_core import models as m
 from tests.api_helpers import h
 from tests.test_pipeline import deps, only_evaluation, run_with, submit_fse1  # noqa: F401  (deps is a fixture)
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("legacy_framework")]
 
 
 @pytest.fixture

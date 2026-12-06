@@ -1,6 +1,6 @@
 // Capability report body, shared by the employer report and the candidate's own view.
 // The index is always rendered next to the full dimension profile, never on its own.
-import type { Report } from "./api";
+import type { Report, ReportDimension } from "./api";
 
 export function LevelBar({ level }: { level: number | null }) {
   return (
@@ -9,6 +9,30 @@ export function LevelBar({ level }: { level: number | null }) {
         <span key={n} className={level !== null && n <= level ? "on" : ""} />
       ))}
     </span>
+  );
+}
+
+function ProfileRow({ p, weighted = false }: { p: ReportDimension; weighted?: boolean }) {
+  return (
+    <tr>
+      <td>{p.name}</td>
+      {weighted && <td>{p.weight}%</td>}
+      <td>
+        {p.status === "scored" ? (
+          <>
+            <LevelBar level={p.level} /> {p.level} · {p.level_label}
+          </>
+        ) : (
+          <span className="muted">Insufficient evidence</span>
+        )}
+      </td>
+      <td>
+        <span className={`badge conf-${p.confidence}`}>{p.confidence}</span>
+      </td>
+      <td>
+        <span className="badge">{p.decision}</span>
+      </td>
+    </tr>
   );
 }
 
@@ -22,7 +46,30 @@ export function ReportBody({ report, audience }: { report: Report; audience: "em
         </div>
       )}
 
+      {report.readiness && report.readiness.length > 0 && (
+        <div className="panel">
+          <h3 style={{ marginTop: 0 }}>Startup readiness</h3>
+          {report.readiness_note && <p className="muted">{report.readiness_note}</p>}
+          <table>
+            <thead>
+              <tr>
+                <th>Behaviour</th>
+                <th>Level</th>
+                <th>Confidence</th>
+                <th>Review</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.readiness.map((p) => (
+                <ProfileRow key={p.dimension} p={p} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="panel">
+        {report.readiness && report.readiness.length > 0 && <h3 style={{ marginTop: 0 }}>Technical depth</h3>}
         <div className="row spread">
           <div>
             <div className="muted">Weighted capability index</div>
@@ -45,25 +92,7 @@ export function ReportBody({ report, audience }: { report: Report; audience: "em
           </thead>
           <tbody>
             {report.profile.map((p) => (
-              <tr key={p.dimension}>
-                <td>{p.name}</td>
-                <td>{p.weight}%</td>
-                <td>
-                  {p.status === "scored" ? (
-                    <>
-                      <LevelBar level={p.level} /> {p.level} · {p.level_label}
-                    </>
-                  ) : (
-                    <span className="muted">Insufficient evidence</span>
-                  )}
-                </td>
-                <td>
-                  <span className={`badge conf-${p.confidence}`}>{p.confidence}</span>
-                </td>
-                <td>
-                  <span className="badge">{p.decision}</span>
-                </td>
-              </tr>
+              <ProfileRow key={p.dimension} p={p} weighted />
             ))}
           </tbody>
         </table>
@@ -116,7 +145,7 @@ export function ReportBody({ report, audience }: { report: Report; audience: "em
       )}
 
       <h2>Evidence by dimension</h2>
-      {report.profile.map((p) => (
+      {[...(report.readiness ?? []), ...report.profile].map((p) => (
         <details key={p.dimension} className="panel">
           <summary>
             <strong>{p.name}</strong> · {p.status === "scored" ? `level ${p.level}` : "insufficient evidence"} ·{" "}

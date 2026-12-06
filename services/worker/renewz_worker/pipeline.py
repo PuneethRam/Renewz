@@ -22,7 +22,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from renewz_core import DIMENSIONS, audit, evaluations, llm_calls
+from renewz_core import audit, evaluations, llm_calls
 from renewz_core import models as m
 from renewz_core.blobstore import BlobStore
 from renewz_core.candidates import GITHUB_REPO
@@ -32,10 +32,12 @@ from renewz_core.prompts import ensure_prompt_version
 from renewz_core.rules import FinalScore, weighted_index
 from renewz_core.scoring import (
     DIMENSION_SCORE,
+    READINESS_SCORE,
     DimensionProposal,
     EvidenceView,
     ScoreOutcome,
     score_dimension,
+    score_readiness,
 )
 from renewz_core.settings import Settings
 from renewz_worker.evidence import Redactor, extract
@@ -168,15 +170,19 @@ def _run(session: Session, ev: m.Evaluation, deps: PipelineDeps) -> None:
     # 3. LLM proposals, one call per dimension
     _check_not_withdrawn(session, inv)
     ensure_prompt_version(session, DIMENSION_SCORE, DimensionProposal.model_json_schema())
+    if fw.readiness_dimensions:
+        ensure_prompt_version(session, READINESS_SCORE, DimensionProposal.model_json_schema())
     views = [EvidenceView(i.ref, i.source, i.pointer, i.excerpt, i.features) for i in items]
     by_ref = {i.ref: i for i in items}
     used_tokens = 0
     outcomes: list[ScoreOutcome] = []
-    for dim in DIMENSIONS:
+    for dim in fw.scored_dimensions:
         if used_tokens >= deps.settings.evaluation_max_input_tokens:
             outcome = ScoreOutcome(
                 dim, "insufficient_evidence", None, "low", [], "", BUDGET_EXHAUSTED, [], failed=True
             )
+        elif fw.is_readiness(dim):
+            outcome = score_readiness(deps.gateway, fw, asg, dim, views)
         else:
             outcome = score_dimension(deps.gateway, fw, asg, dim, views)
         used_tokens += sum(r.input_tokens for r in outcome.records)

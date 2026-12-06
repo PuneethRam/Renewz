@@ -82,7 +82,7 @@ def sync_content(session: Session, root: Path = c.CONTENT_ROOT) -> SyncReport:
             m.RubricVersion(
                 assignment_version_id=av.id,
                 version=a.rubric_version,
-                content={k: v.model_dump() for k, v in a.rubric.items()},
+                content={k: v.model_dump() for k, v in (a.readiness_rubric | a.rubric).items()},
             )
         )
         session.add_all(
