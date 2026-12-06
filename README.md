@@ -62,6 +62,11 @@ API: <http://localhost:8300/docs>. Logs and PIDs are in `var/local/`. The ports 
 3000/8000/5432/6379; override with `RENEWZ_LOCAL_API_PORT`, `RENEWZ_LOCAL_WEB_PORT`,
 `RENEWZ_LOCAL_PG_PORT`, `RENEWZ_LOCAL_REDIS_PORT`.
 
+The worker reads the demo's sample repo (`PuneethRam/Renewz`) from this checkout through
+`scripts/github_fixture.py`, a local stand-in for the GitHub API calls it makes, so demo runs
+don't spend GitHub's 60 unauthenticated requests an hour. Other repos are redirected to the
+real API. `RENEWZ_LOCAL_GITHUB=live scripts/run_local.sh up` skips the stand-in.
+
 The mock LLM is the default. To try real providers locally, put
 `RENEWZ_LLM_PROVIDERS=["anthropic","openai"]` and the two `RENEWZ_*_API_KEY` values in a
 `.env` file (gitignored) and rerun `up` after `down`. `RENEWZ_GITHUB_TOKEN` there raises

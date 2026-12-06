@@ -9,6 +9,10 @@
 #
 # Ports avoid the usual 3000/8000/5432/6379 so it runs next to other projects. Override with
 # RENEWZ_LOCAL_API_PORT, RENEWZ_LOCAL_WEB_PORT, RENEWZ_LOCAL_PG_PORT, RENEWZ_LOCAL_REDIS_PORT.
+#
+# The worker reads the demo's sample repo (PuneethRam/Renewz) from this checkout through
+# scripts/github_fixture.py, so demo runs don't use up GitHub's unauthenticated rate limit.
+# Other repos are redirected to the real API. RENEWZ_LOCAL_GITHUB=live skips the fixture.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +22,8 @@ API_PORT="${RENEWZ_LOCAL_API_PORT:-8300}"
 WEB_PORT="${RENEWZ_LOCAL_WEB_PORT:-3300}"
 PG_PORT="${RENEWZ_LOCAL_PG_PORT:-55433}"
 REDIS_PORT="${RENEWZ_LOCAL_REDIS_PORT:-56380}"
+FIXTURE_PORT="${RENEWZ_LOCAL_FIXTURE_PORT:-8399}"
+LOCAL_GITHUB="${RENEWZ_LOCAL_GITHUB:-fixture}"
 PG_CONTAINER=renewz-local-pg
 REDIS_CONTAINER=renewz-local-redis
 STATE="$ROOT/var/local"
@@ -40,6 +46,9 @@ export RENEWZ_BLOB_LOCAL_DIR="$ROOT/var/blobs"
 export RENEWZ_WEB_BASE_URL="http://localhost:${WEB_PORT}"
 export RENEWZ_LLM_PROVIDERS="${RENEWZ_LLM_PROVIDERS:-[\"mock\"]}"
 export NEXT_PUBLIC_API_URL="http://localhost:${API_PORT}"
+if [[ "$LOCAL_GITHUB" == fixture ]]; then
+  export RENEWZ_GITHUB_API_URL="http://127.0.0.1:${FIXTURE_PORT}"
+fi
 
 PY="$ROOT/.venv/bin"
 
@@ -107,6 +116,10 @@ up() {
   "$PY/python" scripts/sync_content.py
   "$PY/python" scripts/seed_dev.py
 
+  if [[ "$LOCAL_GITHUB" == fixture ]]; then
+    start_proc github-fixture "$PY/python" scripts/github_fixture.py --port "$FIXTURE_PORT" \
+      --repo "PuneethRam/Renewz=$ROOT"
+  fi
   start_proc api "$PY/uvicorn" renewz_api.main:app --host 127.0.0.1 --port "$API_PORT"
   start_proc worker "$PY/arq" renewz_worker.main.WorkerSettings
   start_proc web bash -c "cd web && exec npx next dev -p $WEB_PORT"
@@ -117,16 +130,18 @@ up() {
   echo "Web:  http://localhost:${WEB_PORT}/login  (sign in as admin@example.com or reviewer@example.com)"
   echo "API:  http://localhost:${API_PORT}/docs"
   echo "LLM providers: ${RENEWZ_LLM_PROVIDERS}"
+  echo "GitHub: ${RENEWZ_GITHUB_API_URL:-https://api.github.com}"
 }
 
 down() {
   stop_proc web
   stop_proc worker
   stop_proc api
+  stop_proc github-fixture
 }
 
 status() {
-  for name in api worker web; do
+  for name in api worker web github-fixture; do
     local pidfile="$STATE/$name.pid"
     if [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
       echo "$name: running (pid $(cat "$pidfile"))"
