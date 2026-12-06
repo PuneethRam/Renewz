@@ -10,6 +10,12 @@
 # Ports avoid the usual 3000/8000/5432/6379 so it runs next to other projects. Override with
 # RENEWZ_LOCAL_API_PORT, RENEWZ_LOCAL_WEB_PORT, RENEWZ_LOCAL_PG_PORT, RENEWZ_LOCAL_REDIS_PORT.
 #
+# RENEWZ_LOCAL_NAME runs a second, separate instance next to the default one: its own containers,
+# database volume, blobs, logs and Next.js build directory. Give it different ports too, e.g.
+#   RENEWZ_LOCAL_NAME=fresh RENEWZ_LOCAL_WEB_PORT=3301 RENEWZ_LOCAL_API_PORT=8301 \
+#   RENEWZ_LOCAL_PG_PORT=55434 RENEWZ_LOCAL_REDIS_PORT=56381 RENEWZ_LOCAL_FIXTURE_PORT=8398 \
+#   scripts/run_local.sh up
+#
 # The worker reads the demo's sample repo (PuneethRam/Renewz) from this checkout through
 # scripts/github_fixture.py, so demo runs don't use up GitHub's unauthenticated rate limit.
 # Other repos are redirected to the real API. RENEWZ_LOCAL_GITHUB=live skips the fixture.
@@ -24,9 +30,19 @@ PG_PORT="${RENEWZ_LOCAL_PG_PORT:-55433}"
 REDIS_PORT="${RENEWZ_LOCAL_REDIS_PORT:-56380}"
 FIXTURE_PORT="${RENEWZ_LOCAL_FIXTURE_PORT:-8399}"
 LOCAL_GITHUB="${RENEWZ_LOCAL_GITHUB:-fixture}"
-PG_CONTAINER=renewz-local-pg
-REDIS_CONTAINER=renewz-local-redis
-STATE="$ROOT/var/local"
+NAME="${RENEWZ_LOCAL_NAME:-local}"
+[[ "$NAME" =~ ^[a-z0-9-]+$ ]] || { echo "RENEWZ_LOCAL_NAME must be lowercase letters, digits or -" >&2; exit 2; }
+PG_CONTAINER="renewz-${NAME}-pg"
+REDIS_CONTAINER="renewz-${NAME}-redis"
+PG_VOLUME="renewz-${NAME}-pgdata"
+STATE="$ROOT/var/$NAME"
+if [[ "$NAME" == local ]]; then
+  BLOBS="$ROOT/var/blobs"
+  NEXT_DIST=.next
+else
+  BLOBS="$ROOT/var/blobs-$NAME"
+  NEXT_DIST=".next-$NAME"
+fi
 mkdir -p "$STATE"
 
 # Optional, gitignored: provider keys and RENEWZ_LLM_PROVIDERS for a real-provider run.
@@ -42,7 +58,8 @@ export RENEWZ_ENV=local
 export RENEWZ_DATABASE_URL="postgresql+psycopg://renewz:renewz@localhost:${PG_PORT}/renewz"
 export RENEWZ_REDIS_URL="redis://localhost:${REDIS_PORT}/0"
 export RENEWZ_BLOB_BACKEND=local
-export RENEWZ_BLOB_LOCAL_DIR="$ROOT/var/blobs"
+export RENEWZ_BLOB_LOCAL_DIR="$BLOBS"
+export RENEWZ_NEXT_DIST_DIR="$NEXT_DIST"
 export RENEWZ_WEB_BASE_URL="http://localhost:${WEB_PORT}"
 export RENEWZ_LLM_PROVIDERS="${RENEWZ_LLM_PROVIDERS:-[\"mock\"]}"
 export NEXT_PUBLIC_API_URL="http://localhost:${API_PORT}"
@@ -76,7 +93,7 @@ start_proc() {
   # setsid gives each service its own process group so `down` also stops its children.
   setsid "$@" >"$STATE/$name.log" 2>&1 </dev/null &
   echo $! >"$pidfile"
-  echo "$name started (log: var/local/$name.log)"
+  echo "$name started (log: var/$NAME/$name.log)"
 }
 
 stop_proc() {
@@ -96,7 +113,7 @@ wait_for() {
     fi
     sleep 1
   done
-  echo "$what did not come up at $url; see var/local/" >&2
+  echo "$what did not come up at $url; see var/$NAME/" >&2
   exit 1
 }
 
@@ -105,7 +122,7 @@ up() {
   [[ -d web/node_modules ]] || (cd web && npm ci)
 
   container_up "$PG_CONTAINER" -e POSTGRES_USER=renewz -e POSTGRES_PASSWORD=renewz -e POSTGRES_DB=renewz \
-    -p "127.0.0.1:${PG_PORT}:5432" -v renewz-local-pgdata:/var/lib/postgresql/data postgres:16-alpine
+    -p "127.0.0.1:${PG_PORT}:5432" -v "$PG_VOLUME":/var/lib/postgresql/data postgres:16-alpine
   container_up "$REDIS_CONTAINER" -p "127.0.0.1:${REDIS_PORT}:6379" redis:7-alpine
   for _ in $(seq 1 30); do
     docker exec "$PG_CONTAINER" pg_isready -U renewz -d renewz >/dev/null 2>&1 && break
@@ -125,6 +142,10 @@ up() {
   start_proc web bash -c "cd web && exec npx next dev -p $WEB_PORT"
   wait_for API "http://localhost:${API_PORT}/health"
   wait_for web "http://localhost:${WEB_PORT}/login"
+  if [[ "$NAME" != local ]]; then
+    # next dev adds the instance's build dir to these two tracked files on start; undo that.
+    git checkout -- web/tsconfig.json web/next-env.d.ts 2>/dev/null || true
+  fi
 
   echo
   echo "Web:  http://localhost:${WEB_PORT}/login  (sign in as admin@example.com or reviewer@example.com)"
@@ -149,15 +170,16 @@ status() {
       echo "$name: stopped"
     fi
   done
-  docker ps --filter "name=renewz-local-" --format '{{.Names}}: {{.Status}}'
+  docker ps --filter "name=renewz-${NAME}-" --format '{{.Names}}: {{.Status}}'
 }
 
 reset() {
   down
   docker rm -f "$PG_CONTAINER" "$REDIS_CONTAINER" >/dev/null 2>&1 || true
-  docker volume rm renewz-local-pgdata >/dev/null 2>&1 || true
-  rm -rf "$ROOT/var/blobs"
-  echo "local database and blobs deleted"
+  docker volume rm "$PG_VOLUME" >/dev/null 2>&1 || true
+  rm -rf "$BLOBS"
+  [[ "$NAME" == local ]] || rm -rf "$ROOT/web/$NEXT_DIST"
+  echo "$NAME database and blobs deleted"
 }
 
 case "${1:-up}" in

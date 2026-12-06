@@ -5,9 +5,8 @@ sample candidates: JD → AI draft → edited weights → library assignment →
 consent and submission → evidence and proposals → feedback round → live session (script, notes,
 live levels, the ±1 rule) → review (override) → approval →
 release → report, compare, the candidate's own report and feedback copy → hire and the day-30
-check-in. Each check prints PASS or FAIL;
-the summary goes to var/local/demo-e2e.json. Leaves the data in place so the pages can be
-opened afterwards.
+check-in. Each check prints PASS or FAIL; the summary goes to var/<instance>/demo-e2e.json
+(var/local/ by default). Leaves the data in place so the pages can be opened afterwards.
 
 .venv/bin/python scripts/demo_e2e.py --api http://localhost:8300
 
@@ -20,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from datetime import date, timedelta
@@ -129,6 +129,11 @@ def main() -> int:
     p.add_argument("--repo", default="https://github.com/PuneethRam/Renewz")
     p.add_argument("--admin", default="admin@example.com")
     p.add_argument("--reviewer", default="reviewer@example.com")
+    p.add_argument(
+        "--instance",
+        default=os.environ.get("RENEWZ_LOCAL_NAME", "local"),
+        help="run_local.sh instance name; the summary goes to var/<instance>/",
+    )
     p.add_argument("--timeout", type=int, default=600, help="seconds to wait for the worker")
     args = p.parse_args()
 
@@ -651,7 +656,7 @@ def main() -> int:
         },
         "results": run.results,
     }
-    path = Path(__file__).resolve().parents[1] / "var" / "local" / "demo-e2e.json"
+    path = Path(__file__).resolve().parents[1] / "var" / args.instance / "demo-e2e.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2, default=str))
     print(f"\n{len(run.results) - len(failed)}/{len(run.results)} checks passed; details in {path}")

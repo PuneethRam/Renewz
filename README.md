@@ -81,6 +81,18 @@ report, compare and candidate views (including the feedback copy), then marks ca
 hired 40 days ago and records the day-30 check-in. It prints PASS/FAIL per check, writes
 `var/local/demo-e2e.json` and leaves the data in place to browse.
 
+To run the demo on a fresh database without touching the default instance's data, start a
+second, named instance on other ports. It gets its own containers, volume, blobs, logs
+(`var/fresh/`) and Next.js build directory (`web/.next-fresh/`):
+
+```sh
+export RENEWZ_LOCAL_NAME=fresh RENEWZ_LOCAL_WEB_PORT=3301 RENEWZ_LOCAL_API_PORT=8301 \
+  RENEWZ_LOCAL_PG_PORT=55434 RENEWZ_LOCAL_REDIS_PORT=56381 RENEWZ_LOCAL_FIXTURE_PORT=8398
+scripts/run_local.sh reset && scripts/run_local.sh up
+.venv/bin/python scripts/demo_e2e.py --api http://localhost:8301 --web http://localhost:3301
+scripts/run_local.sh reset   # when done
+```
+
 ## Local development
 
 Requires Python 3.12 and Docker.
