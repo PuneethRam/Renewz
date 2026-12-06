@@ -67,13 +67,18 @@ def mock_provider() -> MockProvider:
 
 
 class FakeQueue:
-    """Records enqueued evaluations instead of talking to Redis."""
+    """Records enqueued evaluations and feedback rounds instead of talking to Redis."""
 
     def __init__(self) -> None:
         self.enqueued: list[uuid.UUID] = []
+        self.feedback_rounds: list[uuid.UUID] = []
 
     def evaluation(self, evaluation_id: uuid.UUID) -> bool:
         self.enqueued.append(evaluation_id)
+        return True
+
+    def feedback(self, round_id: uuid.UUID) -> bool:
+        self.feedback_rounds.append(round_id)
         return True
 
 

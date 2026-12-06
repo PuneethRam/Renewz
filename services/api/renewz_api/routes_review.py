@@ -11,8 +11,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from renewz_api.deps import ANY_MEMBER, EMPLOYER_ADMIN, Db, User, require_member
-from renewz_core import audit, reports, review
+from renewz_api.deps import ANY_MEMBER, EMPLOYER_ADMIN, Db, Llm, Queue, User, require_member
+from renewz_core import audit, feedback, reports, review
 from renewz_core import evaluations as evs
 from renewz_core import models as m
 from renewz_core import roles as roles_svc
@@ -59,6 +59,41 @@ def add_live_note(evaluation_id: uuid.UUID, body: review.LiveNoteInput, db: Db, 
     note, item = review.add_live_note(db, ev, body, reviewer_id=user.id)
     db.commit()
     return {"id": note.id, "evidence_ref": item.ref}
+
+
+@router.post("/evaluations/{evaluation_id}/feedback/draft")
+def draft_feedback(evaluation_id: uuid.UUID, db: Db, user: User, gateway: Llm) -> dict:
+    """AI draft of the three comments. The first draft locks the written-work Ownership proposal."""
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    feedback.draft(db, ev, gateway, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.put("/evaluations/{evaluation_id}/feedback")
+def edit_feedback(evaluation_id: uuid.UUID, body: feedback.CommentsInput, db: Db, user: User) -> dict:
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    feedback.update(db, ev, body, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.post("/evaluations/{evaluation_id}/feedback/send")
+def send_feedback(evaluation_id: uuid.UUID, db: Db, user: User) -> dict:
+    """Make the comments visible in the candidate's portal and open the 48-hour reply window."""
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    feedback.send(db, ev, reviewer_id=user.id)
+    db.commit()
+    return review.workbench_view(db, ev)
+
+
+@router.post("/evaluations/{evaluation_id}/feedback/retry")
+def retry_feedback(evaluation_id: uuid.UUID, db: Db, user: User, queue: Queue) -> dict:
+    ev, _ = _evaluation(db, user, evaluation_id, REVIEWERS)
+    rnd = feedback.retry(db, ev, reviewer_id=user.id)
+    db.commit()
+    queue.feedback(rnd.id)
+    return review.workbench_view(db, ev)
 
 
 @router.post("/evaluations/{evaluation_id}/approve")

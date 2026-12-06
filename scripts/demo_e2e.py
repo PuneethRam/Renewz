@@ -269,6 +269,74 @@ def main() -> int:
         "workbench is anonymous before approval",
         bench["identity"] is None and names[0] not in json.dumps(bench),
     )
+
+    # 5a. feedback round for candidate A: Ownership locks, AI drafts, reviewer sends, candidate replies
+    fb = run.call("POST", f"/evaluations/{a}/feedback/draft", "reviewer")["feedback"]
+    own = next(d for d in bench["dimensions"] if d["dimension"] == "ownership")
+    run.check(
+        "feedback draft locks the written-work Ownership proposal first",
+        fb["ownership_locked"]["level"] == own["proposed_level"],
+        json.dumps({k: fb["ownership_locked"][k] for k in ("status", "level", "confidence")}),
+    )
+    run.check(
+        "AI drafted a gap, a pushback and a stretch comment",
+        [c["kind"] for c in fb["comments"]] == ["gap", "pushback", "stretch"]
+        and all(c["expected_note"] for c in fb["comments"]),
+        f"gap cites {fb['comments'][0]['cited_refs']}",
+    )
+    edits = [{k: c[k] for k in ("kind", "body_md", "expected_note", "cited_refs")} for c in fb["comments"]]
+    edits[2]["body_md"] = (
+        "**3. A stretch question.** The head of product wants to share this with all 40 staff. "
+        "What has to change before that's safe? Two or three sentences."
+    )
+    run.call("PUT", f"/evaluations/{a}/feedback", "reviewer", json={"comments": edits})
+    sent = run.call("POST", f"/evaluations/{a}/feedback/send", "reviewer")["feedback"]
+    run.check("reviewer edited and sent the comments", sent["status"] == "sent", f"due {sent['due_at']}")
+    view = run.call("GET", f"/c/{tokens[0]}")["feedback"]
+    run.check(
+        "candidate sees the comments, not the expected notes",
+        len(view["comments"]) == 3
+        and "expected_note" not in json.dumps(view)
+        and "40 staff" in json.dumps(view),
+    )
+    run.call(
+        "POST",
+        f"/c/{tokens[0]}/feedback-reply",
+        json={
+            "replies": {
+                c["id"]: f"Reply to the {c['kind']} comment: fixed at the cause and re-ran the output; "
+                "see the README for the new counts."
+                for c in view["comments"]
+            },
+            "learning_note": {
+                "changed": "Normalised plan names in one place before grouping.",
+                "learned": "Look at the distinct values of every category column before grouping on it.",
+                "differently": "Write the data check first, then the grouping.",
+            },
+            "confirms_same_repo": True,
+        },
+    )
+    deadline = time.monotonic() + args.timeout
+    while True:
+        fb = run.call("GET", f"/review/{a}", "reviewer")["feedback"]
+        if fb["status"] in ("processed", "failed") or time.monotonic() > deadline:
+            break
+        time.sleep(2)
+    run.check(
+        "worker pinned Part 2 and diffed it statically",
+        fb["status"] == "processed" and bool(fb["part2_commit_sha"]),
+        f"{fb['part1_commit_sha'][:7]} → {(fb['part2_commit_sha'] or '')[:7]} "
+        f"{fb.get('status_detail') or ''}",
+    )
+    bench = run.call("GET", f"/review/{a}", "reviewer")
+    learn = next(d for d in bench["dimensions"] if d["dimension"] == "learning")
+    fb_sources = {"feedback_replies", "revision_diff", "learning_note"}
+    by_ref = {e["ref"]: e["source"] for e in bench["evidence_items"]}
+    run.check(
+        "Learning has a new written-work proposal from the feedback round only",
+        learn["proposed_status"] == "scored" and {by_ref[e["ref"]] for e in learn["evidence"]} <= fb_sources,
+        f"level {learn['proposed_level']}, cites {[e['ref'] for e in learn['evidence']]}",
+    )
     live = {}
     for eid in evals:
         live[eid] = run.call(

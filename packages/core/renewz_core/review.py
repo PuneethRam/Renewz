@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from renewz_core import SCORED_DIMENSIONS, audit, evaluations
+from renewz_core import SCORED_DIMENSIONS, audit, evaluations, feedback
 from renewz_core import models as m
 from renewz_core.content import load_framework
 from renewz_core.errors import Conflict, Invalid, NotFound
@@ -339,6 +339,9 @@ def approve(
     pending = [d for d in fw.scored_dimensions if d not in decided]
     if pending:
         raise Conflict(f"decide every dimension first; still pending: {', '.join(pending)}")
+    waiting = feedback.approval_blocker(session, ev, now=now)
+    if waiting:
+        raise Conflict(f"wait for the feedback round: {waiting}")
     cfg = session.get(m.RoleConfigVersion, ev.role_config_id)
     idx = weighted_index(
         [FinalScore(s.dimension, s.final_status, s.final_level, s.final_confidence) for s in scores],
@@ -509,6 +512,7 @@ def workbench_view(session: Session, ev: m.Evaluation) -> dict:
         **evaluations.view(session, ev),
         "evidence_items": evaluations.evidence_view(session, ev),
         "live_notes": live_notes_view(session, ev),
+        "feedback": feedback.reviewer_view(session, ev),
         "overrides": overrides_view(session, ev),
         "verification_guide": asg.verification,
         "review": None

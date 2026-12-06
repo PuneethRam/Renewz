@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from renewz_api.deps import Db, Queue
-from renewz_core import audit, reports
+from renewz_core import audit, feedback, reports
 from renewz_core import candidates as svc
 from renewz_core import evaluations as evs
 from renewz_core.errors import NotFound
@@ -35,6 +35,16 @@ def submit(token: str, body: svc.SubmissionInput, db: Db, queue: Queue) -> dict:
     db.commit()
     queue.evaluation(ev.id)  # best effort; the worker sweep catches anything missed
     return {"id": sub.id, "repo_url": sub.repo_url, "submitted_at": sub.submitted_at, "status": inv.status}
+
+
+@router.post("/feedback-reply")
+def feedback_reply(token: str, body: feedback.ReplyInput, db: Db, queue: Queue) -> dict:
+    """Part 2: replies to the three comments and the learning note. New commits go on the same repo."""
+    inv = svc.resolve(db, token)
+    rnd = feedback.reply(db, inv, body)
+    db.commit()
+    queue.feedback(rnd.id)  # best effort; the worker sweep catches anything missed
+    return svc.portal_view(db, inv)
 
 
 @router.post("/withdraw")

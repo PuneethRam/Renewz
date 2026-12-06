@@ -158,6 +158,51 @@ export type PortalView = {
   consents: Partial<Record<"assessment" | "retention", boolean>>;
   submitted_at: string | null;
   report_released: boolean;
+  feedback: CandidateFeedback | null;
+};
+
+// ---- startup readiness: the feedback round (Part 2)
+
+export type CommentKind = "gap" | "pushback" | "stretch";
+export const COMMENT_KINDS: CommentKind[] = ["gap", "pushback", "stretch"];
+
+export type LearningNote = { changed: string; learned: string; differently: string };
+
+export type CandidateFeedback = {
+  status: "open" | "closed" | "replied";
+  sent_at: string;
+  due_at: string;
+  comments: { id: string; ordinal: number; kind: CommentKind; label: string; body_md: string; reply_md: string | null }[];
+  learning_note: LearningNote | null;
+};
+
+export type FeedbackComment = {
+  id: string;
+  kind: CommentKind;
+  label: string;
+  body_md: string;
+  ai_draft_md: string | null;
+  expected_note: string;
+  cited_refs: string[];
+  reply_md: string | null;
+};
+
+export type ReviewerFeedback = {
+  status: "not_started" | "drafted" | "sent" | "no_reply" | "replied" | "processing" | "processed" | "failed";
+  available: boolean;
+  templates: Record<CommentKind, string>;
+  id?: string;
+  status_detail?: string | null;
+  ownership_locked?: { status: ScoreStatus; level: number | null; confidence: Confidence; evidence: string[]; locked_at: string };
+  draft_llm_call_id?: string | null;
+  sent_at?: string | null;
+  due_at?: string | null;
+  replied?: boolean;
+  learning_note?: LearningNote | null;
+  part1_commit_sha?: string;
+  part2_commit_sha?: string | null;
+  history_rewritten?: boolean | null;
+  comments?: FeedbackComment[];
 };
 
 // ---- week 5: review, reports, compare
@@ -224,6 +269,7 @@ export type Workbench = {
   llm_calls: { id: string; provider: string; model: string; prompt: string; status: string }[];
   evidence_items: EvidenceItem[];
   live_notes: LiveNote[];
+  feedback: ReviewerFeedback;
   overrides: Override[];
   verification_guide: Record<Segment, string>;
   identity: null | { name: string; email: string; repo_url: string };

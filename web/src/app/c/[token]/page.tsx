@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
-import { ApiError, api, type PortalView } from "@/lib/api";
+import { ApiError, api, type LearningNote, type PortalView } from "@/lib/api";
 import { Markdown } from "@/lib/markdown";
 import { ErrorBox } from "@/lib/ui";
 
@@ -18,6 +18,9 @@ export default function CandidatePortal({ params }: { params: Promise<{ token: s
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const [note, setNote] = useState<LearningNote>({ changed: "", learned: "", differently: "" });
+  const [sameRepo, setSameRepo] = useState(false);
 
   const load = useCallback(() => {
     api<PortalView>(base, { auth: false }).then(setView).catch(setError);
@@ -50,6 +53,16 @@ export default function CandidatePortal({ params }: { params: Promise<{ token: s
         method: "POST",
         auth: false,
         body: { repo_url: repo, writeup_md: writeup, followup_answers: answers, confirms_decisions_and_ai_usage: confirm },
+      }),
+    );
+  };
+  const reply = (e: React.FormEvent) => {
+    e.preventDefault();
+    act(() =>
+      api(`${base}/feedback-reply`, {
+        method: "POST",
+        auth: false,
+        body: { replies, learning_note: note, confirms_same_repo: sameRepo },
       }),
     );
   };
@@ -105,6 +118,67 @@ export default function CandidatePortal({ params }: { params: Promise<{ token: s
             </button>
           </p>
         </div>
+      )}
+
+      {view.status === "submitted" && view.feedback && (
+        <form className="panel" onSubmit={reply}>
+          <h2 style={{ marginTop: 0 }}>Part 2: three review comments</h2>
+          {view.feedback.status === "open" && (
+            <p className="muted">
+              About 20 minutes, any time before {new Date(view.feedback.due_at).toLocaleString()}. Only the first comment needs a code
+              change: push new commits to the same repository (no force-push, rebase or amend) and paste the updated output for the
+              provided CSV into your README. Agreeing or disagreeing with the pushback scores the same; your reasons are what matter.
+              When you reply inside the window is never looked at.
+            </p>
+          )}
+          {view.feedback.status === "closed" && <div className="notice">The 48-hour reply window has closed.</div>}
+          {view.feedback.status === "replied" && <div className="notice">Thanks, your reply is in. A human reviewer reads it.</div>}
+          {view.feedback.comments.map((c) => (
+            <div key={c.id}>
+              <Markdown source={c.body_md} />
+              {view.feedback!.status === "open" ? (
+                <>
+                  <label htmlFor={`r-${c.id}`}>Your reply</label>
+                  <textarea
+                    id={`r-${c.id}`}
+                    required
+                    rows={c.kind === "gap" ? 4 : 3}
+                    value={replies[c.id] ?? ""}
+                    onChange={(e) => setReplies({ ...replies, [c.id]: e.target.value })}
+                  />
+                </>
+              ) : (
+                c.reply_md && <p style={{ whiteSpace: "pre-wrap" }}>{c.reply_md}</p>
+              )}
+            </div>
+          ))}
+          {view.feedback.status === "open" && (
+            <>
+              <h3>Learning note (one line each)</h3>
+              {(
+                [
+                  ["changed", "What I changed"],
+                  ["learned", "What I learned"],
+                  ["differently", "What I'd do differently next time"],
+                ] as const
+              ).map(([key, label]) => (
+                <div key={key}>
+                  <label htmlFor={`ln-${key}`}>{label}</label>
+                  <input id={`ln-${key}`} required value={note[key]} onChange={(e) => setNote({ ...note, [key]: e.target.value })} />
+                </div>
+              ))}
+              <label className="inline" style={{ marginTop: 8 }}>
+                <input type="checkbox" checked={sameRepo} onChange={(e) => setSameRepo(e.target.checked)} />
+                My changes are new commits on the same repository I submitted in Part 1.
+              </label>
+              <p>
+                <button className="primary" type="submit" disabled={busy}>
+                  Send my reply
+                </button>
+              </p>
+            </>
+          )}
+        </form>
       )}
 
       {(view.status === "started" || view.status === "submitted") && (

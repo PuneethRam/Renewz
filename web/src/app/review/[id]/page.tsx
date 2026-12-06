@@ -10,6 +10,8 @@ import {
   type ScoredDimension,
   type DimensionReview,
   type EvidenceItem,
+  type CommentKind,
+  type ReviewerFeedback,
   type ScoreStatus,
   type Segment,
   SEGMENTS,
@@ -127,6 +129,17 @@ export default function ReviewWorkbench({ params }: { params: Promise<{ id: stri
                 Approve evaluation
               </button>
             </div>
+          )}
+
+          {wb.feedback.available && (
+            <FeedbackPanel
+              fb={wb.feedback}
+              open={open}
+              onDraft={() => act(() => api<Workbench>(`/evaluations/${wb.id}/feedback/draft`, { method: "POST" }))}
+              onSave={(body) => act(() => api<Workbench>(`/evaluations/${wb.id}/feedback`, { method: "PUT", body }))}
+              onSend={() => act(() => api<Workbench>(`/evaluations/${wb.id}/feedback/send`, { method: "POST" }))}
+              onRetry={() => act(() => api<Workbench>(`/evaluations/${wb.id}/feedback/retry`, { method: "POST" }))}
+            />
           )}
 
           <h2>Live verification</h2>
@@ -494,5 +507,170 @@ function LiveNoteForm({ onSubmit }: { onSubmit: (body: LiveNoteBody) => void }) 
         </button>
       </div>
     </form>
+  );
+}
+
+const FEEDBACK_STATUS: Record<ReviewerFeedback["status"], string> = {
+  not_started: "Not started",
+  drafted: "Draft: not sent yet",
+  sent: "Sent: waiting for the candidate's reply",
+  no_reply: "No reply within 48 hours",
+  replied: "Replied: waiting for processing",
+  processing: "Reading the reply and the new commits",
+  processed: "Processed: Learning has a new written-work proposal",
+  failed: "Processing failed",
+};
+
+type CommentEdit = { kind: CommentKind; body_md: string; expected_note: string; cited_refs: string[] };
+
+function FeedbackPanel({
+  fb,
+  open,
+  onDraft,
+  onSave,
+  onSend,
+  onRetry,
+}: {
+  fb: ReviewerFeedback;
+  open: boolean;
+  onDraft: () => void;
+  onSave: (body: { comments: CommentEdit[] }) => void;
+  onSend: () => void;
+  onRetry: () => void;
+}) {
+  const editable = open && fb.status === "drafted";
+  const [edits, setEdits] = useState<CommentEdit[]>(
+    (fb.comments ?? []).map((c) => ({ kind: c.kind, body_md: c.body_md, expected_note: c.expected_note, cited_refs: c.cited_refs })),
+  );
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    setEdits((fb.comments ?? []).map((c) => ({ kind: c.kind, body_md: c.body_md, expected_note: c.expected_note, cited_refs: c.cited_refs })));
+    setDirty(false);
+  }, [fb.comments]);
+  const change = (i: number, patch: Partial<CommentEdit>) => {
+    setEdits(edits.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+    setDirty(true);
+  };
+  const lock = fb.ownership_locked;
+
+  return (
+    <>
+      <h2>Feedback round</h2>
+      <div className="panel">
+        <p>
+          <span className="badge">{FEEDBACK_STATUS[fb.status]}</span>
+          {fb.due_at && fb.status === "sent" && <span className="muted"> · reply window closes {new Date(fb.due_at).toLocaleString()}</span>}
+        </p>
+        {fb.status === "not_started" ? (
+          <>
+            <p className="muted">
+              Drafting locks the written-work Ownership proposal first, so the comments cannot colour it. The AI drafts three comments
+              (a real gap, a pushback where the candidate may be right, a stretch question); you edit and send them.
+            </p>
+            {open && (
+              <button className="primary" onClick={onDraft}>
+                Lock Ownership and draft comments
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            {lock && (
+              <p className="muted">
+                Written-work Ownership locked {new Date(lock.locked_at).toLocaleString()}:{" "}
+                {lock.status === "scored" ? `level ${lock.level}, ${lock.confidence} confidence` : "insufficient evidence"}
+                {lock.evidence.length > 0 && ` · cites ${lock.evidence.join(", ")}`}
+              </p>
+            )}
+            {edits.map((c, i) => {
+              const row = fb.comments![i];
+              return (
+                <div key={c.kind} className="panel">
+                  <h3 style={{ marginTop: 0 }}>
+                    R{i + 1}. {row.label}
+                  </h3>
+                  {editable ? (
+                    <>
+                      <label htmlFor={`fb-${c.kind}`}>Comment the candidate sees</label>
+                      <textarea id={`fb-${c.kind}`} rows={4} value={c.body_md} onChange={(e) => change(i, { body_md: e.target.value })} />
+                      <label htmlFor={`fb-refs-${c.kind}`}>Evidence it points at (refs, comma-separated)</label>
+                      <input
+                        id={`fb-refs-${c.kind}`}
+                        value={c.cited_refs.join(", ")}
+                        onChange={(e) =>
+                          change(i, {
+                            cited_refs: e.target.value
+                              .split(",")
+                              .map((r) => r.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                      />
+                      <label htmlFor={`fb-note-${c.kind}`}>Private expected-response note (what a 3 and a 5 would look like)</label>
+                      <textarea id={`fb-note-${c.kind}`} rows={2} value={c.expected_note} onChange={(e) => change(i, { expected_note: e.target.value })} />
+                    </>
+                  ) : (
+                    <>
+                      <p style={{ whiteSpace: "pre-wrap" }}>{c.body_md}</p>
+                      <p className="muted">
+                        Expected: {c.expected_note || "—"}
+                        {c.cited_refs.length > 0 && ` · points at ${c.cited_refs.join(", ")}`}
+                      </p>
+                      {row.reply_md && (
+                        <p style={{ whiteSpace: "pre-wrap" }}>
+                          <strong>Reply:</strong> {row.reply_md}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+            {fb.learning_note && (
+              <div className="panel">
+                <h3 style={{ marginTop: 0 }}>Learning note</h3>
+                <p>
+                  <strong>Changed:</strong> {fb.learning_note.changed}
+                  <br />
+                  <strong>Learned:</strong> {fb.learning_note.learned}
+                  <br />
+                  <strong>Differently next time:</strong> {fb.learning_note.differently}
+                </p>
+              </div>
+            )}
+            {fb.part2_commit_sha && (
+              <p className="muted">
+                Part 1 {fb.part1_commit_sha?.slice(0, 7)} → Part 2 {fb.part2_commit_sha.slice(0, 7)}, compared as text (nothing run).
+                {fb.history_rewritten && " The Part 1 commit is not in the new history; the two snapshots were compared instead. Not held against the candidate."}
+              </p>
+            )}
+            {fb.status === "failed" && (
+              <p>
+                <span className="muted">{fb.status_detail} </span>
+                {open && <button onClick={onRetry}>Retry processing</button>}
+              </p>
+            )}
+            {editable && (
+              <div className="row">
+                <button disabled={!dirty} onClick={() => onSave({ comments: edits })}>
+                  Save edits
+                </button>
+                <button onClick={onDraft}>Redraft with AI</button>
+                <button
+                  className="primary"
+                  disabled={dirty}
+                  title={dirty ? "Save your edits first" : undefined}
+                  onClick={() => {
+                    if (window.confirm("Send these three comments? The candidate gets 48 hours to reply, and they can no longer be edited.")) onSend();
+                  }}
+                >
+                  Send to candidate
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }

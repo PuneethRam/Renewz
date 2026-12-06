@@ -69,6 +69,7 @@ _MOCK_SOURCES: dict[str, tuple[str, ...]] = {
     "learning": ("feedback_replies", "revision_diff", "learning_note"),
 }
 _EVIDENCE_LINE = re.compile(r"^\[(E\d+)\] source=(\w+)", re.M)
+_EVIDENCE_POINTER = re.compile(r"^\[(E\d+)\] source=\w+ pointer=(\S+)", re.M)
 
 
 def mock_dimension_score(_purpose: str, prompt: str, _schema: dict[str, Any]) -> dict[str, Any]:
@@ -97,10 +98,58 @@ def mock_dimension_score(_purpose: str, prompt: str, _schema: dict[str, Any]) ->
     }
 
 
+def mock_feedback_comments(_purpose: str, prompt: str, _schema: dict[str, Any]) -> dict[str, Any]:
+    """Three comments that cite the first code and decision-note items shown. Clearly mock text."""
+    shown = _EVIDENCE_LINE.findall(prompt)
+
+    def first(*sources: str) -> list[str]:
+        return [ref for src in sources for ref, s in shown if s == src][:1]
+
+    gap = first("code", "tests", "readme") or [ref for ref, _ in shown[:1]]
+    push = first("decision_notes", "followup_answers", "readme") or gap
+
+    def where(refs: list[str]) -> str:
+        pointers = dict(_EVIDENCE_POINTER.findall(prompt))
+        return ", ".join(f"`{pointers.get(r, 'your submission')}`" for r in refs) or "your submission"
+
+    gap_refs, push_refs = where(gap), where(push)
+    comments = [
+        (
+            "gap",
+            f"**1. A gap in the output.** (Mock draft) In {gap_refs}, check how repeated and "
+            "inconsistently written rows are counted. Please fix it, and in your reply say what caused it.",
+            gap,
+            "3: fixes the reported case and names the cause. 5: fixes the cause and related cases.",
+        ),
+        (
+            "pushback",
+            f"**2. A pushback.** (Mock draft) You explained a ranking decision in {push_refs}. I'd argue "
+            "for weighting by plan, because Enterprise renewals carry most revenue. Do you agree? "
+            "Either answer is fine.",
+            push,
+            "3: a clear position with one reason. 5: weighs both sides with data and a condition.",
+        ),
+        (
+            "stretch",
+            "**3. A stretch question.** (Mock draft) Next year the export is 20,000 rows a month from "
+            "three tools. What breaks first in your version? Two or three sentences, no code needed.",
+            [],
+            "3: a specific first failure with a fix. 5: ordered changes plus what to measure.",
+        ),
+    ]
+    return {
+        "comments": [
+            {"kind": k, "body_md": body, "cited_refs": refs, "expected_note": note}
+            for k, body, refs, note in comments
+        ]
+    }
+
+
 MOCK_RESPONDERS = {
     "role_config_draft": mock_role_config_draft,
     "dimension_score": mock_dimension_score,
     "readiness_score": mock_dimension_score,
+    "feedback_comments": mock_feedback_comments,
 }
 
 

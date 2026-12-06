@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from renewz_core import audit, evaluations
+from renewz_core import audit, evaluations, feedback
 from renewz_core import models as m
 from renewz_core.auth import hash_invite_token
 from renewz_core.content import get_assignment, load_notice
@@ -111,6 +111,7 @@ def portal_view(session: Session, inv: m.Invitation) -> dict:
         "consents": _consents(session, inv),
         "submitted_at": sub.submitted_at if sub else None,
         "report_released": _report_released(session, sub),
+        "feedback": feedback.candidate_view(session, inv),
     }
 
 

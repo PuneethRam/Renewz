@@ -416,6 +416,61 @@ class LiveVerificationNote(_Row, Base):
     observed_level: Mapped[int | None] = mapped_column(SmallInteger)
 
 
+class FeedbackRound(_Row, Base):
+    """Part 2 of the startup-readiness assessment: three review comments and the candidate's reply.
+
+    Drafting locks the written-work Ownership proposal (`ownership_locked`) before any comment
+    exists, so the comments cannot colour it. The Part 2 commit is pinned once, read as a
+    tarball and diffed statically against the Part 1 snapshot; candidate code is never run.
+    `replied_at` is kept for the audit trail only and is never shown to scoring.
+    """
+
+    __tablename__ = "feedback_round"
+    __table_args__ = (
+        CheckConstraint("(status IN ('drafted')) = (sent_at IS NULL)", name="sent_has_timestamp"),
+        CheckConstraint("(sent_at IS NULL) = (due_at IS NULL)", name="sent_has_due"),
+    )
+    evaluation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("evaluation.id"), unique=True
+    )
+    status: Mapped[str] = mapped_column(
+        _enum("feedback_round_status", "drafted", "sent", "replied", "processing", "processed", "failed"),
+        default="drafted",
+    )
+    status_detail: Mapped[str | None] = mapped_column(Text)
+    ownership_locked: Mapped[dict] = mapped_column(JSONB)
+    draft_llm_call_id: Mapped[uuid.UUID | None] = _fk("llm_call.id", nullable=True, index=False)
+    drafted_by: Mapped[uuid.UUID] = _fk("app_user.id", index=False)
+    sent_by: Mapped[uuid.UUID | None] = _fk("app_user.id", nullable=True, index=False)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    learning_note: Mapped[dict | None] = mapped_column(JSONB)
+    part1_commit_sha: Mapped[str] = mapped_column(String(40))
+    part2_commit_sha: Mapped[str | None] = mapped_column(String(40))
+    part2_object_key: Mapped[str | None] = mapped_column(Text)
+    part2_truncated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    history_rewritten: Mapped[bool | None] = mapped_column(Boolean)
+
+
+class FeedbackComment(_Row, Base):
+    """One of the three comments: R1 a real gap, R2 a pushback, R3 a stretch question."""
+
+    __tablename__ = "feedback_comment"
+    __table_args__ = (
+        UniqueConstraint("feedback_round_id", "kind"),
+        CheckConstraint("length(trim(body_md)) > 0", name="body_required"),
+    )
+    feedback_round_id: Mapped[uuid.UUID] = _fk("feedback_round.id")
+    kind: Mapped[str] = mapped_column(_enum("feedback_comment_kind", "gap", "pushback", "stretch"))
+    body_md: Mapped[str] = mapped_column(Text)
+    ai_draft_md: Mapped[str | None] = mapped_column(Text)
+    # Private to reviewers: what a 3 and a 5 reply would look like, written before sending.
+    expected_note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    cited_refs: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    reply_md: Mapped[str | None] = mapped_column(Text)
+
+
 class Flag(_Row, Base):
     """Flags inform the reviewer. They never penalise the candidate automatically."""
 
